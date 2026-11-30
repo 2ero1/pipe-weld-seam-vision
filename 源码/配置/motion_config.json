@@ -1,0 +1,14 @@
+{
+  "workpiece_angular_velocity_deg_s": -126.3158,
+  "angle_bias_deg": 0.0,
+  "target_angle_deg": 180.0,
+    "stop_tolerance_deg": 90.0,
+  "target_pass": "next_pass",
+  "receiver_delay_ms": null,
+  "minimum_receiver_lead_ms": 0.0,
+  "maximum_frame_age_ms": null,
+  "maximum_exposure_sweep_deg": null,
+  "brake_travel_deg": null,
+  "brake_duration_ms": null,
+  "brake_calibration_angular_velocity_deg_s": null
+}

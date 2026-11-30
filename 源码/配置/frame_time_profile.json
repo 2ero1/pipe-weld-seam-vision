@@ -1,0 +1,29 @@
+{
+  "identity": {
+    "serial": "DB1694002",
+    "Width": 5472,
+    "Height": 3648,
+    "ExposureTime": 2000.0,
+    "sensor_shutter_mode": 0,
+    "GevTimestampTickFrequency": 100000000
+  },
+  "start_offset_ms": 0.766424,
+  "exposure_span_ms": 166.52184,
+  "pair_tolerance_ms": 0.2,
+  "sample_count": 5,
+  "source": "20261014 actual camera software trigger events; every runtime frame requires a unique timestamp pair",
+  "offsets_ms": [
+    0.76643,
+    0.76641,
+    0.76642,
+    0.76643,
+    0.76643
+  ],
+  "spans_ms": [
+    166.522,
+    166.52201,
+    166.52199,
+    166.5216,
+    166.5216
+  ]
+}

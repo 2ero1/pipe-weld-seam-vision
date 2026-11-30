@@ -1,0 +1,543 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<Window x:Class="WeldVision.MainWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Title="CLASER · 钢管内壁焊缝检测系统" Icon="Assets/claser-logo.ico" Background="#151D29" Foreground="#E9EEF6" FontFamily="Microsoft YaHei UI" FontSize="14" Width="1440" Height="940" MinWidth="1120" MinHeight="760" UseLayoutRounding="True" WindowStartupLocation="CenterScreen" xmlns:weldvision="clr-namespace:WeldVision;assembly=钢管焊缝检测" Loaded="OnLoaded" Closing="OnClosing">
+  <Grid>
+    <Grid.RowDefinitions>
+      <RowDefinition Height="86" />
+      <RowDefinition Height="Auto" />
+      <RowDefinition />
+      <RowDefinition Height="30" />
+    </Grid.RowDefinitions>
+    <Border Background="#0C131D" Padding="20,14">
+      <Grid>
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="176" />
+          <ColumnDefinition />
+          <ColumnDefinition Width="240" />
+        </Grid.ColumnDefinitions>
+        <Border Background="#FFFFFFFF" CornerRadius="6" Margin="0,0,20,0" Padding="6">
+          <Image Source="Assets/claser-logo.png" Stretch="Uniform" />
+        </Border>
+        <StackPanel Grid.Column="1" VerticalAlignment="Center">
+          <TextBlock Text="钢管内壁焊缝检测" FontSize="22" FontWeight="SemiBold" />
+          <TextBlock x:Name="VersionBadge" Text="WELD VISION" Foreground="#7E91AA" FontSize="11" Margin="0,4,0,0" />
+        </StackPanel>
+        <TextBlock Name="State" Grid.Column="2" Text="服务启动中" TextAlignment="Right" VerticalAlignment="Center" Foreground="#66C6F4" />
+      </Grid>
+    </Border>
+    <Border Name="AlarmBanner" Grid.Row="1" Visibility="Collapsed" Background="#4A1113"
+            BorderBrush="#E5484D" BorderThickness="0,0,0,2" Padding="22,11,22,12">
+      <DockPanel>
+        <TextBlock DockPanel.Dock="Left" Text="⚠" FontSize="28" Foreground="#FF7B7B"
+                   Margin="0,0,16,0" VerticalAlignment="Center" />
+        <StackPanel DockPanel.Dock="Right" Width="360" VerticalAlignment="Center" Margin="16,0,0,0">
+          <TextBlock Name="AlarmHint" Text="" Foreground="#FFD9D9" FontSize="12.5"
+                     TextWrapping="Wrap" TextAlignment="Right" />
+        </StackPanel>
+        <StackPanel VerticalAlignment="Center">
+          <TextBlock Name="AlarmTitle" Text="" FontSize="18" FontWeight="Bold" Foreground="#FF8F8F" />
+          <TextBlock Name="AlarmDetail" Text="" FontSize="13" Foreground="#FFD9D9"
+                     TextWrapping="Wrap" Margin="0,4,0,0" LineHeight="20" />
+        </StackPanel>
+      </DockPanel>
+    </Border>
+    <TabControl Name="Pages" Grid.Row="2" Background="#00FFFFFF" BorderThickness="0" Margin="20,12,20,0">
+      <TabItem Header="生产监控">
+        <Grid Name="ProductionPage" Margin="0,10,0,0">
+          <FrameworkElement.Resources>
+            <ResourceDictionary>
+              <Style x:Key="ProductionCard" TargetType="{x:Type Border}" BasedOn="{StaticResource Card}">
+                <Setter Property="Border.Padding" Value="12" />
+              </Style>
+            </ResourceDictionary>
+          </FrameworkElement.Resources>
+          <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition />
+            <RowDefinition Name="ProductionLogRow" Height="88" />
+          </Grid.RowDefinitions>
+          <StackPanel Margin="0,0,0,8">
+            <DockPanel>
+              <Button Name="IoToggleButton" DockPanel.Dock="Left" Width="96" Margin="0,0,12,6" VerticalAlignment="Top" Padding="14,10" Background="#177767" IsEnabled="False" ToolTip="启动Line0测角停车联动；停止联动并保持刹车。电机由现场启动按钮启动。" Click="IoToggle">
+                <TextBlock Name="IoToggleText" Text="启动" FontWeight="SemiBold" />
+              </Button>
+              <StackPanel DockPanel.Dock="Right" Width="126" Margin="12,0,0,0">
+                <CheckBox Name="SaveImages" Content="保存图像" IsEnabled="False" Margin="0,9,0,0" ToolTip="开启时每帧保存原图、候选图和最终图；开关仅额外控制中间结果图。已排队的帧按原设置完成。" Click="SaveImagesClicked" />
+                <TextBlock Name="ImageSaveState" Text="读取中" Foreground="#9EB0C6" FontSize="12" Margin="20,4,0,0" TextWrapping="Wrap" />
+              </StackPanel>
+              <WrapPanel Name="Actions">
+                <FrameworkElement.Resources>
+                  <ResourceDictionary>
+                    <Style x:Key="{x:Type Button}" TargetType="{x:Type Button}" BasedOn="{StaticResource {x:Type Button}}">
+                      <Setter Property="Margin" Value="0,0,8,6" />
+                      <Setter Property="Padding" Value="14,10" />
+                    </Style>
+                  </ResourceDictionary>
+                </FrameworkElement.Resources>
+                <Button Name="ConnectButton" Content="连接相机" Click="Connect" />
+                <Button Name="DisconnectButton" Content="断开相机" Click="Disconnect" />
+                <Button Name="CaptureButton" Content="拍照检测" Background="#177767" Click="Capture" />
+                <Button Name="BenchmarkButton" Content="连续测量 10 帧" Click="Benchmark" />
+                <Button Name="OpenImageButton" Content="打开图片" Click="OpenImage" />
+                <Button Name="OpenFolderButton" Content="选择文件夹验证" Click="OpenFolder" />
+                <Button Name="OpenResultsButton" Content="打开结果目录" Click="OpenResults" />
+              </WrapPanel>
+            </DockPanel>
+            <TextBlock Name="ArchiveCounts" Text="本批次：尚无检测帧" TextWrapping="Wrap" Foreground="#A9BACF" FontSize="12" Margin="0,7,0,0" />
+          </StackPanel>
+          <Grid Row="1">
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="1.6*" />
+              <ColumnDefinition Width="1*" MinWidth="390" />
+            </Grid.ColumnDefinitions>
+            <Border Style="{StaticResource ProductionCard}" Margin="0,0,12,8">
+              <Grid>
+                <Grid.RowDefinitions>
+                  <RowDefinition Height="26" />
+                  <RowDefinition />
+                  <RowDefinition Name="PreviewNoteRow" Height="40" />
+                </Grid.RowDefinitions>
+                <Grid>
+                  <TextBlock Text="检测图像 · 外圆定位 / 焊缝角度" FontWeight="SemiBold" VerticalAlignment="Center" />
+                  <Button Name="ImageModeButton" Content="原图" HorizontalAlignment="Right" VerticalAlignment="Center"
+                          Padding="10,1" FontSize="11.5" Background="#1B2A3C" Foreground="#BFD2E6"
+                          BorderBrush="#2C4056" BorderThickness="1"
+                          ToolTip="切换：相机原图（默认）/ 带检出方向的结果图" Click="ToggleImageMode" />
+                </Grid>
+                <Border Grid.Row="1" Background="#090E15" CornerRadius="5">
+                  <Grid>
+                    <Image Name="Preview" Stretch="Uniform" />
+                    <TextBlock Name="Placeholder" Text="连接相机后点击「拍照检测」，或导入图片验证" Margin="16" TextAlignment="Center" HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="#8495AC" />
+                  </Grid>
+                </Border>
+                <TextBlock Name="PreviewNote" Grid.Row="2" Text="相机原图，未叠加任何线条&#xA;角度基准：上方 0°，顺时针；正下方 180°" FontSize="12" Foreground="#A9BACF" Margin="0,9,0,0" />
+              </Grid>
+            </Border>
+            <Grid Name="ResultHost" Column="1" Margin="0,0,0,8">
+              <Viewbox Name="ResultFit" Stretch="Uniform" StretchDirection="DownOnly" VerticalAlignment="Top">
+                <StackPanel Name="ResultCards" Width="{Binding ElementName=ResultHost, Path=ActualWidth}">
+                  <Border Style="{StaticResource ProductionCard}">
+                    <Grid>
+                      <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="1.05*" />
+                        <ColumnDefinition Width="1.25*" />
+                        <ColumnDefinition Width="0.9*" />
+                      </Grid.ColumnDefinitions>
+                      <StackPanel>
+                        <TextBlock Name="AngleLabel" Text="焊缝测量角度" Foreground="#9EB0C6" />
+                        <TextBlock Name="Angle" Text="—" FontSize="28" Foreground="#63CFFF" FontWeight="SemiBold" />
+                        <TextBlock Name="AngleNote" Text="" Foreground="#F0C978" FontSize="11" TextWrapping="Wrap" />
+                      </StackPanel>
+                      <StackPanel Grid.Column="1">
+                        <TextBlock Name="WaitLabel" Text="机械等待时间" Foreground="#9EB0C6" />
+                        <TextBlock Name="WaitTime" Text="—" FontSize="30" Margin="0,8,0,0" Foreground="#F0C978" FontWeight="SemiBold" />
+                        <TextBlock Name="WaitNote" Text="" Foreground="#F0C978" FontSize="11" TextWrapping="Wrap" />
+                      </StackPanel>
+                      <StackPanel Grid.Column="2">
+                        <TextBlock Text="识别状态" Foreground="#9EB0C6" />
+                        <TextBlock Name="Judge" Text="等待" FontSize="24" Margin="0,10,0,0" Foreground="#8FA3BC" />
+                      </StackPanel>
+                    </Grid>
+                  </Border>
+                  <Border Style="{StaticResource ProductionCard}" Margin="0,8,0,0">
+                    <StackPanel>
+                      <TextBlock Text="焊缝候选 · 按排序分排名" FontWeight="SemiBold" />
+                      <TextBlock Name="Gap" Text="排序分之差 —" Foreground="#F0C978" Margin="0,5,0,5" TextWrapping="Wrap" />
+                      <DataGrid Name="CandidateGrid" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False" HeadersVisibility="Column" MinRowHeight="26" MinHeight="104" ScrollViewer.VerticalScrollBarVisibility="Disabled" ScrollViewer.HorizontalScrollBarVisibility="Disabled" Background="#F1F5F9" Foreground="#152236" GridLinesVisibility="Horizontal">
+                        <FrameworkElement.Resources>
+                          <ResourceDictionary>
+                            <Style x:Key="CandidateCell" TargetType="{x:Type TextBlock}">
+                              <Setter Property="Foreground" Value="#152236" />
+                              <Setter Property="TextWrapping" Value="Wrap" />
+                              <Setter Property="FontSize" Value="12" />
+                              <Setter Property="Margin" Value="3,2" />
+                            </Style>
+                          </ResourceDictionary>
+                        </FrameworkElement.Resources>
+                        <DataGrid.Columns>
+                          <DataGridTextColumn Header="候选" Width="40" ElementStyle="{StaticResource CandidateCell}" Binding="{Binding Rank}" />
+                          <DataGridTextColumn Header="角度" Width="0.9*" ElementStyle="{StaticResource CandidateCell}" Binding="{Binding Angle}" />
+                          <DataGridTextColumn Header="排序分" Width="0.8*" ElementStyle="{StaticResource CandidateCell}" Binding="{Binding SortScore}" />
+                          <DataGridTextColumn Header="锐度" Width="0.7*" ElementStyle="{StaticResource CandidateCell}" Binding="{Binding Score}" />
+                          <DataGridTextColumn Header="成对" Width="0.5*" ElementStyle="{StaticResource CandidateCell}" Binding="{Binding Bands}" />
+                          <DataGridTextColumn Header="说明" Width="1.4*" ElementStyle="{StaticResource CandidateCell}" Binding="{Binding Label}" />
+                        </DataGrid.Columns>
+                      </DataGrid>
+                      <TextBlock Text="「排序分」决定名次：基^0.75 × 深 × 宽（三项各自帧内归一化）。基＝两侧反向阶跃的绝对幅度，深＝带内比槽外暗多少，宽＝半高全宽；三个数写在「说明」列的首选行里，可自行复算。「锐度」是边缘对比度，只用于门限 0.12 与刀纹折扣，不参与排名；它整体偏低说明对焦或光源不对，不是焊缝弱。「成对」是 4 个半径段里有几段成立，属门限指标（带宽 ≥8° 用 0.28，其余 0.35）。" FontSize="11" Foreground="#9EB0C6" TextWrapping="Wrap" Margin="0,8,0,0" />
+                    </StackPanel>
+                  </Border>
+                  <Border Style="{StaticResource ProductionCard}" Margin="0,8,0,0">
+                    <StackPanel>
+                      <Grid>
+                        <TextBlock Text="本帧耗时 / 结果发布" FontWeight="SemiBold" />
+                        <TextBlock Name="ImagingQuality" Text="成像 —" HorizontalAlignment="Right" VerticalAlignment="Center"
+                                   FontSize="12" Foreground="#9EB0C6"
+                                   ToolTip="内壁环带（0.10R~0.85R）的 P95 灰度与饱和像素占比。标定状态为 P95=255、饱和 9%；偏离时判据会整体漂移，先调光源再看结果。" />
+                      </Grid>
+                      <Grid Margin="0,9,0,0">
+                        <Grid.ColumnDefinitions>
+                          <ColumnDefinition Width="*" />
+                          <ColumnDefinition Width="116" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Name="Timing" Text="等待真实测量" FontFamily="Consolas, Microsoft YaHei UI" LineHeight="18" FontSize="12" TextWrapping="Wrap" Margin="0,0,10,0" />
+                        <StackPanel Grid.Column="1">
+                          <TextBlock Text="结果输出时角度" Foreground="#9EB0C6" />
+                          <TextBlock Name="OutputAngle" Text="—" FontSize="26" Foreground="#63CFFF" FontWeight="SemiBold" Margin="0,8,0,6" />
+                          <TextBlock Name="OutputAngleNote" Text="等待实时拍照" Foreground="#9EB0C6" FontSize="12" TextWrapping="Wrap" />
+                        </StackPanel>
+                      </Grid>
+                      <TextBlock Name="ArchiveState" FontSize="12" Text="后台存图：等待" Foreground="#9EB0C6" Margin="0,8,0,0" />
+                      <TextBlock Name="MotionState" Text="机械等待时间：待配置、标定" Foreground="#F0C978" TextWrapping="Wrap" FontSize="12" Margin="0,7,0,0" />
+                    </StackPanel>
+                  </Border>
+                </StackPanel>
+              </Viewbox>
+            </Grid>
+          </Grid>
+          <Border Grid.Row="2" Style="{StaticResource ProductionCard}" Margin="0,0,0,8">
+            <Grid>
+              <Grid.RowDefinitions>
+                <RowDefinition Height="22" />
+                <RowDefinition />
+              </Grid.RowDefinitions>
+              <TextBlock Text="运行记录" FontWeight="SemiBold" />
+              <TextBox Name="Log" Grid.Row="1" IsReadOnly="True" VerticalScrollBarVisibility="Auto" TextWrapping="Wrap" FontSize="12" Padding="7,3" Margin="0" BorderThickness="0" Background="#172131" />
+            </Grid>
+          </Border>
+        </Grid>
+      </TabItem>
+      <TabItem Header="触发与停车">
+        <ScrollViewer VerticalScrollBarVisibility="Auto">
+          <Border Style="{StaticResource Card}" Margin="0,16,16,16" MaxWidth="850" HorizontalAlignment="Left">
+            <StackPanel>
+              <TextBlock Text="解除刹车 → Line0触发测角 → 定时刹车" Style="{StaticResource SectionTitle}" />
+              <WrapPanel Margin="0,8,0,12">
+                <Button Name="IoStartButton" Content="开始等待Line0触发" Click="IoStart" />
+                <Button Name="IoStopButton" Content="停止触发联动" Click="IoStop" />
+                <StackPanel Orientation="Horizontal">
+                  <Button Name="IoResetButton" Content="复位停车输出（允许运行）" Click="IoReset" />
+                  <Border Background="#151D29" BorderBrush="#425166" BorderThickness="1" CornerRadius="4" Padding="12,8" Margin="0,0,8,8" MinWidth="230" VerticalAlignment="Center">
+                    <TextBlock Name="BrakeState" Text="当前刹车：状态未知" FontWeight="SemiBold" Foreground="#A9BACF" VerticalAlignment="Center" ToolTip="依据LineInverter最近一次成功SDK读回显示；true已刹车，false停止刹车。无机械状态反馈。" />
+                  </Border>
+                </StackPanel>
+                <Button Name="StoppedCaptureButton" Content="已停稳，拍照验收" Click="StoppedCapture" />
+              </WrapPanel>
+              <TextBlock Text="连接、开始等待及接受有效Line0触发帧后写false解除刹车，再处理图像；到计算时刻写true刹车。成像时间轴未核对时不执行定时刹车。" TextWrapping="Wrap" Foreground="#A9BACF" FontSize="12" Margin="0,0,0,8" />
+              <TextBlock Name="IoState" Text="未启动；先核对接线和时间基准" Foreground="#F0C978" TextWrapping="Wrap" Margin="0,8,0,18" />
+              <TextBlock Name="AppliedTriggerState" Text="相机未连接" Foreground="#63CFFF" Margin="0,0,0,8" />
+              <TextBlock Name="ParkingState" Text="自动停车：待核对" Foreground="#F0C978" Margin="0,0,0,8" />
+              <TextBlock Name="OutputState" Text="本进程尚无Line1软件值写入记录；实际电压未测量" Foreground="#A9BACF" Margin="0,0,0,12" />
+              <TextBlock Text="触发源" />
+              <ComboBox Name="TriggerSource" IsEditable="False" SelectedValuePath="Tag" Background="#F1F5F9" Foreground="#152236" BorderBrush="#425166" Padding="9,7" Margin="0,5,0,12" MinHeight="36" SelectionChanged="TriggerChanged">
+                <FrameworkElement.Resources>
+                  <ResourceDictionary>
+                    <DataTemplate x:Key="TriggerOption">
+                      <TextBlock Foreground="#152236" Text="{Binding}" />
+                    </DataTemplate>
+                  </ResourceDictionary>
+                </FrameworkElement.Resources>
+                <ComboBoxItem Tag="Line0" Content="Line0 上升沿触发" ContentTemplate="{StaticResource TriggerOption}" Foreground="#152236" />
+                <ComboBoxItem Tag="Software" Content="软件触发" ContentTemplate="{StaticResource TriggerOption}" Foreground="#152236" />
+              </ComboBox>
+              <TextBlock Text="最小触发响应间隔 / 秒（本周期计时停车完成前也不接受新触发）" />
+              <TextBox Name="TriggerInterval" Text="1" />
+              <CheckBox Name="IoEnabled" Content="启用Line1自动停车执行" />
+              <CheckBox Name="DriverVerified" Content="24V驱动回路和停车逻辑已现场核对" />
+              <TextBlock Text="定位失败处理模式" />
+              <!-- 和触发源同一个坑：Foreground 写在 ComboBoxItem 上会被下拉主题覆盖成白字，
+                   必须走 ContentTemplate 里的 TextBlock 才稳。 -->
+              <ComboBox Name="FaultMode" IsEditable="False" SelectedIndex="0" Background="#F1F5F9"
+                        Foreground="#152236" BorderBrush="#425166" Padding="9,7" Margin="0,5,0,12" MinHeight="36">
+                <FrameworkElement.Resources>
+                  <ResourceDictionary>
+                    <DataTemplate x:Key="FaultOption">
+                      <TextBlock Foreground="#152236" Text="{Binding}" />
+                    </DataTemplate>
+                  </ResourceDictionary>
+                </FrameworkElement.Resources>
+                <ComboBoxItem Tag="manual" Content="人工模式：急刹并锁定，停线等人工复位" ContentTemplate="{StaticResource FaultOption}" />
+                <ComboBoxItem Tag="auto" Content="自动模式：急刹并拉高Line2故障位，继续生产" ContentTemplate="{StaticResource FaultOption}" />
+              </ComboBox>
+              <CheckBox Name="FaultOutput" Content="启用Line2故障输出（让PLC分得清「故障急停」和「旋转到位」；两种模式都建议勾）" />
+              <TextBlock Text="停车时LineInverter：true（现场true为刹车，false解除刹车）" />
+              <TextBox Name="StopValue" />
+              <CheckBox Name="TimeVerified" Content="曝光事件与测角时间的对应关系已核对" />
+              <TextBlock Text="ExposureStart事件到有效测角时刻 / ms（未核对留空）" />
+              <TextBox Name="ImageOffset" />
+              <TextBlock Text="停车时间补偿 / ms（负值提前，正值延后）" />
+              <TextBox Name="StopShift" />
+              <TextBlock Text="停车使用外部24V回路。Line1是最大25mA的光耦开关；继电器线圈电流超限时需加驱动模块。软件节点true/false不直接等于现场24V/0V。停车状态保持到明确复位，不自动恢复电机运行。" TextWrapping="Wrap" Foreground="#F0C978" LineHeight="25" Margin="0,12,0,18" />
+              <Button Name="SaveTriggerButton" Content="保存并应用触发与停车参数" HorizontalAlignment="Left" Click="SaveTriggerSettings" />
+              <TextBlock Name="TriggerSaveStatus" Text="选择后点击保存并应用，将停止旧采集并按新触发源重连。" Foreground="#A9BACF" TextWrapping="Wrap" Margin="0,10,0,0" />
+            </StackPanel>
+          </Border>
+        </ScrollViewer>
+      </TabItem>
+      <TabItem Header="对中辅助">
+        <Grid Margin="0,16,0,12">
+          <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition />
+            <RowDefinition Height="Auto" />
+          </Grid.RowDefinitions>
+          <WrapPanel Margin="0,0,0,12">
+            <Button Name="CenteringImageButton" Content="打开图片对中" Margin="0,0,8,6" Padding="14,10" Click="CenteringImage" />
+            <Button Name="CenteringFolderButton" Content="选择历史文件夹批量测试" Margin="0,0,8,6" Padding="14,10" Click="CenteringFolder" />
+            <Button Name="CenteringCaptureButton" Content="单帧对中" Margin="0,0,8,6" Padding="14,10" Click="CenteringCapture" />
+            <Button Name="CenteringLiveStartButton" Content="开始实时取流" Margin="0,0,8,6" Padding="14,10" Background="#177767" Click="CenteringLiveStart" />
+            <Button Name="CenteringLiveStopButton" Content="停止实时取流" Margin="0,0,8,6" Padding="14,10" IsEnabled="False" Click="CenteringLiveStop" />
+            <TextBlock Text="红色十字：外圆中心　蓝色十字：内亮圆中心　绿色线：偏移方向" Foreground="#A9BACF" VerticalAlignment="Center" />
+          </WrapPanel>
+          <Grid Row="1">
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="1.6*" />
+              <ColumnDefinition Width="1*" MinWidth="350" />
+            </Grid.ColumnDefinitions>
+            <Border Style="{StaticResource Card}" Margin="0,0,16,12">
+              <Grid>
+                <Grid.RowDefinitions>
+                  <RowDefinition />
+                  <RowDefinition Height="150" />
+                </Grid.RowDefinitions>
+                <Border Background="#090E15" CornerRadius="5">
+                  <Image Name="CenteringPreview" Stretch="Uniform" />
+                </Border>
+                <Border Grid.Row="1" Background="#090E15" CornerRadius="5" Margin="0,8,0,0">
+                  <Grid>
+                    <Image Name="LiveRawPreview" Stretch="Uniform" />
+                    <TextBlock Text="实时原始画面（结果帧到达时切换为同帧原图）" Foreground="#A9BACF" Margin="10,8" VerticalAlignment="Top" />
+                  </Grid>
+                </Border>
+              </Grid>
+            </Border>
+            <Border Grid.Column="1" Style="{StaticResource Card}" Margin="0,0,0,12">
+              <StackPanel>
+                <TextBlock Text="对中结果" FontWeight="SemiBold" FontSize="18" />
+                <TextBlock Name="CenteringStatus" Text="等待图像" Margin="0,18,0,12" FontSize="20" Foreground="#F0C978" />
+                <TextBlock Name="OuterCenterText" Text="外圆中心：—" Margin="0,5" />
+                <TextBlock Name="InnerCenterText" Text="内圆中心：—" Margin="0,5" />
+                <TextBlock Name="OffsetText" Text="中心偏移：—" Margin="0,5" />
+                <TextBlock Name="DistanceText" Text="中心距：—" Margin="0,5" />
+                <TextBlock Name="CenteringQuality" Text="质量：—" Margin="0,5" Foreground="#9EB0C6" />
+                <Border Background="#12202F" CornerRadius="6" Padding="12,9" Margin="0,14,0,0"
+                        ToolTip="内壁环带（0.10R~0.85R）的 P95 灰度与饱和像素占比，按实时取流的 5fps 刷新。标定状态为 P95=255、饱和 9%，偏离时焊缝判据会整体漂移。">
+                  <StackPanel>
+                    <TextBlock Text="光源亮度 · 内壁 P95 / 饱和" FontSize="12" Foreground="#9EB0C6" />
+                    <TextBlock Name="LiveBrightness" Text="—" FontSize="26" FontWeight="SemiBold" Foreground="#8FA3BC" Margin="0,2,0,0" />
+                    <TextBlock Name="LiveBrightnessNote" Text="目标：P95 到 255，饱和 9%" FontSize="11" Foreground="#9EB0C6" TextWrapping="Wrap" Margin="0,3,0,0" />
+                  </StackPanel>
+                </Border>
+                <TextBlock Text="调整目标：中心距尽量接近 0 px。内圆虚焦时仅作姿态参考，不参与正式测角。" TextWrapping="Wrap" Foreground="#9EB0C6" Margin="0,14,0,0" />
+                <TextBlock Name="LiveFrameText" Text="算法结果帧：—" Margin="0,16,0,0" Foreground="#9EB0C6" />
+                <TextBlock Name="LiveRawFrameText" Text="原始显示帧：—" Margin="0,5" Foreground="#9EB0C6" />
+                <TextBlock Name="LiveLatencyText" Text="相机收帧到算法结果：—" Margin="0,5" Foreground="#F0C978" />
+              </StackPanel>
+            </Border>
+          </Grid>
+          <Border Grid.Row="2" Style="{StaticResource Card}" Margin="0,0,0,12">
+            <StackPanel>
+              <TextBlock Name="CenteringBatchState" Text="历史测试：等待选择文件夹" Foreground="#F0C978" Margin="0,0,0,8" />
+              <DataGrid Name="CenteringGrid" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False" RowHeight="28" MaxHeight="160" Background="#F1F5F9" Foreground="#152236" GridLinesVisibility="Horizontal">
+                <DataGrid.Columns>
+                  <DataGridTextColumn Header="文件" Width="2*" Binding="{Binding File}" />
+                  <DataGridTextColumn Header="X偏移(px)" Width="*" Binding="{Binding Dx}" />
+                  <DataGridTextColumn Header="Y偏移(px)" Width="*" Binding="{Binding Dy}" />
+                  <DataGridTextColumn Header="中心距(px)" Width="*" Binding="{Binding Distance}" />
+                  <DataGridTextColumn Header="质量" Width="*" Binding="{Binding Quality}" />
+                  <DataGridTextColumn Header="状态" Width="*" Binding="{Binding Status}" />
+                </DataGrid.Columns>
+              </DataGrid>
+            </StackPanel>
+          </Border>
+        </Grid>
+      </TabItem>
+      <TabItem Header="候选复核">
+        <Grid Margin="0,16,0,12">
+          <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition />
+          </Grid.RowDefinitions>
+          <TextBlock Text="左列：焊缝展开条带（中心 ±40°）、首选候选的三项依据（基/深/宽）与前三候选缩略图；右列：候选标记轨、各角度最强边缘响应曲线、两侧边缘响应、角向暗带深度。&#xA;三条曲线的横轴都是角度（向上 0°、顺时针）；轨上 #1/#2/#3 的竖旗标就是候选所在角度，与下方曲线同一横轴，标签不会压住曲线。" Margin="0,0,0,12" TextWrapping="Wrap" LineHeight="26" />
+          <Border Grid.Row="1" Style="{StaticResource Card}">
+            <Image Name="CandidatePreview" Stretch="Uniform" />
+          </Border>
+        </Grid>
+      </TabItem>
+      <TabItem Header="采集与保存">
+        <Grid Margin="0,16,0,12">
+          <Grid.RowDefinitions>
+            <RowDefinition />
+            <RowDefinition Height="Auto" />
+          </Grid.RowDefinitions>
+          <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+            <Grid Margin="0,0,12,0">
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition />
+                <ColumnDefinition Width="20" />
+                <ColumnDefinition />
+              </Grid.ColumnDefinitions>
+              <Border Grid.Column="0" Style="{StaticResource Card}" VerticalAlignment="Top">
+                <StackPanel>
+                  <TextBlock Text="采集参数" Style="{StaticResource SectionTitle}" />
+                  <TextBlock Text="相机 IP" />
+                  <TextBox Name="CameraIp" />
+                  <DockPanel Margin="0,8,0,4">
+                    <Button Name="EnumerateCameraButton" Content="枚举相机…" DockPanel.Dock="Left" Click="EnumerateCameras" />
+                    <TextBlock Name="EnumerateStatus" Text="相机与工控机同网段即可枚举" Foreground="#9EB0C6" FontSize="12" VerticalAlignment="Center" TextWrapping="Wrap" Margin="10,0,0,0" />
+                  </DockPanel>
+                  <TextBlock Text="曝光时间 / μs" />
+                  <TextBox Name="Exposure" />
+                  <TextBlock Text="增益 / dB" />
+                  <TextBox Name="Gain" />
+                  <TextBlock Text="触发命令起点到曝光开始 / ms" />
+                  <TextBlock Text="必须实测标定，未标定留空" Foreground="#9EB0C6" FontSize="12" Margin="0,4,0,0" />
+                  <TextBox Name="ExposureDelay" />
+                </StackPanel>
+              </Border>
+              <Border Grid.Column="2" Style="{StaticResource Card}" VerticalAlignment="Top">
+                <StackPanel>
+                  <TextBlock Text="图像与结果保存" Style="{StaticResource SectionTitle}" />
+                  <TextBlock Text="「保存图像」开启时，每帧默认保存原图、候选图、最终结果图及结果记录；关闭时仅保留结果记录。" Foreground="#9EB0C6" TextWrapping="Wrap" Margin="0,0,0,6" />
+                  <CheckBox Name="DebugEnabled" Content="保存中间结果图" />
+                  <TextBlock Text="排查问题时开启；正常生产关闭可减少磁盘占用。" Foreground="#9EB0C6" FontSize="12" TextWrapping="Wrap" />
+                  <TextBlock Text="运行数据目录" Margin="0,12,0,0" />
+                  <TextBlock Text="支持相对软件目录的路径" Foreground="#9EB0C6" FontSize="12" Margin="0,4,0,0" />
+                  <TextBox Name="DataDir" />
+                  <WrapPanel>
+                    <Button Name="BrowseDataButton" Content="选择存图文件夹…" Click="BrowseData" />
+                    <Button Name="SaveStorageButton" Content="保存存图设置" Click="SaveStorage" />
+                  </WrapPanel>
+                  <TextBlock Name="StorageStatus" Text="独立保存，不重连相机。" Foreground="#63CFFF" TextWrapping="Wrap" Margin="0,6,0,0" />
+                  <TextBlock Text="一次连续10帧测试归入同一文件夹；一次启动等待的多个有效触发归入同一批次。处理和停车等待期间的触发不计入新帧。更换路径前须停止联动；已有图片不搬移。" Foreground="#9EB0C6" LineHeight="25" Margin="0,8,0,0" />
+                </StackPanel>
+              </Border>
+            </Grid>
+          </ScrollViewer>
+          <DockPanel Grid.Row="1" Margin="0,14,0,0">
+            <Button Name="SaveCaptureButton" Content="保存采集参数" DockPanel.Dock="Left" Click="SaveSettings" />
+            <TextBlock Name="CaptureSaveStatus" Text="修改后点击保存；保存时相机将断开。" Foreground="#9EB0C6" VerticalAlignment="Center" TextWrapping="Wrap" />
+          </DockPanel>
+        </Grid>
+      </TabItem>
+      <TabItem Header="角度与通信">
+        <Grid Margin="0,16,0,12">
+          <Grid.RowDefinitions>
+            <RowDefinition />
+            <RowDefinition Height="Auto" />
+          </Grid.RowDefinitions>
+          <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+            <Grid Margin="0,0,12,0">
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition />
+                <ColumnDefinition Width="20" />
+                <ColumnDefinition />
+              </Grid.ColumnDefinitions>
+              <Border Name="MotionCard" Grid.Column="0" Style="{StaticResource Card}" VerticalAlignment="Top">
+                <StackPanel>
+                  <TextBlock Text="角度 / 运动配置" Style="{StaticResource SectionTitle}" />
+                  <TextBlock Text="工件角速度 / °/s" />
+                  <TextBlock Text="这里填写钢管自身角速度，不是滚轮 rpm；顺时针为正，逆时针为负" Foreground="#9EB0C6" FontSize="12" Margin="0,4,0,0" TextWrapping="Wrap" />
+                  <TextBox Name="Omega" />
+                  <TextBlock Text="角度偏差修正 / °（默认 0）" />
+                  <TextBox Name="Bias" />
+                  <TextBlock Text="通信接收延迟 / ms（未标定留空）" />
+                  <TextBox Name="Delay" />
+                  <TextBlock Text="制动转角 / °（未标定留空）" />
+                  <TextBox Name="BrakeTravel" />
+                  <TextBlock Text="制动耗时 / ms（未标定留空）" />
+                  <TextBox Name="BrakeDuration" />
+                  <TextBlock Text="停止带半宽 / °（0=只接受正下方，90=水平线以下即可）" />
+                  <TextBlock Text="以目标角度为中心的合格区间。越大越宽松；越小越贴近正下方、抗误差裕量越大" Foreground="#9EB0C6" FontSize="12" Margin="0,4,0,0" TextWrapping="Wrap" />
+                  <TextBox Name="StopTolerance" />
+                  <TextBlock Text="制动标定时角速度 / °/s" />
+                  <TextBox Name="BrakeOmega" />
+                </StackPanel>
+              </Border>
+              <Border Name="CommunicationCard" Grid.Column="2" Style="{StaticResource Card}" VerticalAlignment="Top">
+                <StackPanel>
+                  <TextBlock Text="结果通信接口" Style="{StaticResource SectionTitle}" />
+                  <CheckBox Name="TcpEnabled" Content="启用 TCP JSON 结果服务" />
+                  <TextBlock Text="监听地址" />
+                  <TextBlock Text="127.0.0.1：本机；0.0.0.0：所有网卡" Foreground="#9EB0C6" FontSize="12" Margin="0,4,0,0" />
+                  <TextBox Name="TcpBind" />
+                  <TextBlock Text="监听端口" />
+                  <TextBox Name="TcpPort" />
+                  <TextBlock Text="算法结束立即发布结果，客户端收到每行一个 JSON。发送与调试图保存独立，慢客户端不会阻塞算法。" Foreground="#9EB0C6" LineHeight="25" Margin="0,8,0,0" />
+                  <Border Background="#343024" CornerRadius="5" Padding="14" Margin="0,20,0,0">
+                    <TextBlock Text="联调提示&#xA;机械协议、工件角速度、制动参数与曝光时间轴尚未全部确认，制动等待值保持为空，不自动控制机构。停止策略：优先停在正下方，来不及则退回停止带内。" Foreground="#F0C978" LineHeight="25" />
+                  </Border>
+                </StackPanel>
+              </Border>
+            </Grid>
+          </ScrollViewer>
+          <DockPanel Grid.Row="1" Margin="0,14,0,0">
+            <Button Name="SaveMotionButton" Content="保存采集参数" DockPanel.Dock="Left" Click="SaveSettings" />
+            <TextBlock Name="MotionSaveStatus" Text="修改后点击保存；保存时相机将断开。" Foreground="#9EB0C6" VerticalAlignment="Center" TextWrapping="Wrap" />
+          </DockPanel>
+        </Grid>
+      </TabItem>
+      <TabItem Header="运行与维护">
+        <Grid Margin="0,16,0,12">
+          <Grid.RowDefinitions>
+            <RowDefinition />
+            <RowDefinition Height="Auto" />
+          </Grid.RowDefinitions>
+          <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+            <Grid Margin="0,0,12,0">
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition />
+                <ColumnDefinition Width="20" />
+                <ColumnDefinition />
+              </Grid.ColumnDefinitions>
+              <Border Grid.Column="0" Style="{StaticResource Card}" VerticalAlignment="Top">
+                <StackPanel>
+                  <TextBlock Text="启动行为" Style="{StaticResource SectionTitle}" />
+                  <TextBlock Text="这两项属于这台工控机，勾选立即生效，不写入运行配置文件。" Foreground="#9EB0C6" FontSize="12" TextWrapping="Wrap" Margin="0,0,0,6" />
+                  <CheckBox Name="AutoStart" Content="开机自动启动本软件" Checked="StartupChanged" Unchecked="StartupChanged" />
+                  <TextBlock Text="写入当前用户启动项，不需要管理员权限；取消勾选即移除该项。" Foreground="#9EB0C6" FontSize="12" TextWrapping="Wrap" />
+                  <CheckBox Name="StartMaximized" Content="启动时最大化窗口" Margin="0,14,0,0" Checked="StartupChanged" Unchecked="StartupChanged" />
+                  <TextBlock Text="工控机屏幕较小时建议开启，避免任务栏遮挡结果区；重启软件后生效。" Foreground="#9EB0C6" FontSize="12" TextWrapping="Wrap" />
+                  <TextBlock Name="StartupStatus" Text="正在读取本机启动设置…" Foreground="#63CFFF" TextWrapping="Wrap" Margin="0,12,0,0" />
+                </StackPanel>
+              </Border>
+              <Border Grid.Column="2" Style="{StaticResource Card}" VerticalAlignment="Top">
+                <StackPanel>
+                  <TextBlock Text="磁盘空间保障" Style="{StaticResource SectionTitle}" />
+                  <CheckBox Name="CleanEnabled" Content="自动清理历史运行数据" />
+                  <TextBlock Text="只删除数据目录下的历史运行记录（含图片与结果），当前正在写入的目录不删，并始终保留最近一个历史目录。" Foreground="#9EB0C6" FontSize="12" TextWrapping="Wrap" />
+                  <TextBlock Text="保留天数" Margin="0,12,0,0" />
+                  <TextBlock Text="超过该天数的历史运行记录会被清理" Foreground="#9EB0C6" FontSize="12" Margin="0,4,0,0" />
+                  <TextBox Name="KeepDays" />
+                  <TextBlock Text="最低剩余空间 / GB" />
+                  <TextBlock Text="低于该值时从最旧的记录继续清理，直到恢复；0 表示只看保留天数" Foreground="#9EB0C6" FontSize="12" Margin="0,4,0,0" TextWrapping="Wrap" />
+                  <TextBox Name="MinFreeGb" />
+                  <TextBlock Text="检查间隔 / 分钟" />
+                  <TextBox Name="CheckInterval" />
+                  <TextBlock Name="DiskStatus" Text="尚未检查磁盘" Foreground="#63CFFF" TextWrapping="Wrap" Margin="0,10,0,0" />
+                  <Button Name="CheckDiskButton" Content="立即检查并清理" Click="CheckDisk" Margin="0,6,0,0" />
+                </StackPanel>
+              </Border>
+            </Grid>
+          </ScrollViewer>
+          <DockPanel Grid.Row="1" Margin="0,14,0,0">
+            <Button Name="SaveMaintenanceButton" Content="保存清理设置" DockPanel.Dock="Left" Click="SaveMaintenance" />
+            <TextBlock Name="MaintenanceStatus" Text="启动行为勾选即生效；清理设置修改后点保存。" Foreground="#9EB0C6" VerticalAlignment="Center" TextWrapping="Wrap" />
+          </DockPanel>
+        </Grid>
+      </TabItem>
+      <TabItem Header="软件说明">
+        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+          <Border Style="{StaticResource Card}" Margin="0,16,16,16" MaxWidth="950" HorizontalAlignment="Left">
+            <StackPanel>
+              <TextBlock Text="钢管内壁焊缝检测 · 单工位" FontSize="25" />
+              <TextBlock Text="Line0 上升沿触发 → 完整帧接收 → 外圆定位及质量校验 → 近端环带展开 → 成对边缘打分与候选筛选 → 等待时间及角度结果发布" Margin="0,24,0,18" TextWrapping="Wrap" LineHeight="28" />
+              <TextBlock Text="WPF 原生 .NET 界面，独立常驻算法进程。后台存图队列最多 4 帧，队列满会告警并跳过归档，已发布结果不受影响。排序分是基/深/宽三项几何量的帧内相对值，锐度是边缘灰度响应；两者都不是焊缝正确率。外圆校验未通过时停止测角。" TextWrapping="Wrap" LineHeight="28" />
+              <TextBlock Text="完整帧传输耗时包含相机读出和网络传输；曝光设定值不能用来分离这些时间。成像时间轴尚未核对时，显示从图像角度起算的到位时间；核对后扣除成像至结果耗时。" TextWrapping="Wrap" LineHeight="28" Margin="0,18,0,0" Foreground="#F0C978" />
+              <TextBlock Text="复制整个软件文件夹即可运行 EXE。相机使用目标电脑安装的海康 MVS 驱动。结果文件位于所配置的运行数据目录，按运行时间和帧 ID 归档。" TextWrapping="Wrap" LineHeight="28" Margin="0,18,0,0" />
+            </StackPanel>
+          </Border>
+        </ScrollViewer>
+      </TabItem>
+    </TabControl>
+    <TextBlock Name="Footer" Grid.Row="3" Text="相机参数：3000 μs / 0 dB    |    等待连接" Foreground="#8194AD" FontSize="12" Margin="24,5,0,0" />
+  </Grid>
+</Window>

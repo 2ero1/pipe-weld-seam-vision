@@ -1,0 +1,62 @@
+{
+  "auto_connect": true,
+  "camera": {
+    "serial": "",
+    "ip": "192.168.6.101",
+    "exposure_us": 2000,
+    "gain_db": 0,
+    "trigger_exposure_delay_ms": null,
+    "trigger_source": "Line0",
+    "line0_debounce_us": 50
+  },
+  "debug_enabled": false,
+  "save_raw": true,
+  "live": {
+    "preview_fps": 5.0,
+    "algorithm_fps": 1.0,
+    "preview_max_side": 1000,
+    "jpeg_quality": 80,
+    "save_images": false,
+    "include_result_source": true
+  },
+  "data_dir": "../钢管焊缝运行数据",
+  "result_tcp": {
+    "enabled": false,
+    "bind": "127.0.0.1",
+    "port": 19091
+  },
+  "motion": {
+    "workpiece_angular_velocity_deg_s": -252.6316,
+    "angle_bias_deg": 0,
+    "target_angle_deg": 180.0,
+    "stop_tolerance_deg": 90,
+    "target_pass": "next_pass",
+    "receiver_delay_ms": null,
+    "minimum_receiver_lead_ms": 0.0,
+    "maximum_frame_age_ms": null,
+    "maximum_exposure_sweep_deg": null,
+    "brake_travel_deg": null,
+    "brake_duration_ms": null,
+    "brake_calibration_angular_velocity_deg_s": null
+  },
+  "io_stop": {
+    "enabled": true,
+    "driver_verified": true,
+    "stop_value": true,
+    "timing_verified": true,
+    "exposure_offset_ms": 83.26092,
+    "stop_shift_ms": -79.1667,
+    "max_clock_uncertainty_ms": 5.0,
+    "max_schedule_late_ms": 10.0,
+    "trigger_min_interval_ms": 500,
+    "fault_mode": "manual",
+    "fault_output": false,
+    "fault_value": true,
+    "fault_on_blocked": true,
+    "fault_brake": false
+  },
+  "seam": {
+    "mode": "coarse"
+  },
+  "save_images": true
+}

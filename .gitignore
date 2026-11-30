@@ -1,0 +1,36 @@
+# 构建产物
+**/bin/
+**/obj/
+**/__pycache__/
+*.pyc
+*.pdb
+*.cache
+
+# 二进制与安装包（体积大，不进版本库）
+*.exe
+*.dll
+*.zip
+*.msi
+*.7z
+**/安装器/
+
+# 相机厂商 SDK（按 MVS 许可证不随本仓库分发，使用前自行安装）
+**/acquisition/vendor/
+
+# 现场数据与样本（含产品图像，不入库）
+数据/
+资料/
+软件/
+交付/
+work/
+钢管焊缝运行数据/
+*.bmp
+*.jpg
+*.jpeg
+*.tif
+*.tiff
+
+# 运行与备份
+logs/
+*.log
+*.bak-*

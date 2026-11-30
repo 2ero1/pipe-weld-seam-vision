@@ -21,7 +21,7 @@
 ## 安装（推荐）
 
 1. 到 [Releases](https://github.com/2ero1/pipe-weld-seam-vision/releases) 下载
-   `钢管焊缝检测完整安装包-1.1.41-win-x64.exe`；
+   `weld-seam-vision-installer-1.1.41-win-x64.exe`（同名 `.sha256` 文件是校验值）；
 2. 双击运行，选择安装目录（不要放在 `Program Files` 或系统盘根目录）；
 3. 安装器会解压运行时、注册卸载项并创建快捷方式；首次启动选择相机；
 4. 卸载走「设置 → 应用」或安装目录下的 `uninstall.ps1`。

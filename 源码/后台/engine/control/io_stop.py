@@ -44,7 +44,7 @@ BLOCK_CAUSES = {
     'CLOCK_UNCERTAINTY': ('相机到主机时钟映射误差超限', '查网卡/主机时钟，或按实测放宽 max_clock_uncertainty_ms'),
     'TIME_AXIS_INVALID': ('成像时刻晚于结果时刻', '时间戳倒挂，检查时钟映射与主机负载'),
     'IMAGE_UNCERTAINTY_INVALID': ('成像区间误差无效', '相机时间戳抖动或网络丢包'),
-    'ANGLE_UNCERTAINTY': ('卷帘与时间误差超过角度容差', '降转速、缩短曝光，或复核 stop_tolerance_deg'),
+    'ANGLE_UNCERTAINTY': ('时间误差超过角度容差', '查时钟映射与曝光时长；容差按工艺定，不要为了过判而放大'),
     'FRAME_EXPIRED': ('图像过期（结果算出太晚）', '算法/存图/磁盘拖慢，或 maximum_frame_age_ms 设得过紧'),
     'EXPOSURE_SWEEP': ('曝光期间转角超限', '曝光时间太长或转速太高'),
     'DUE_PASSED': ('停车截止时刻已过', '结果链路卡顿，检查主机负载与存图队列'),
@@ -126,10 +126,20 @@ def plan_stop(angle, seam_status, timing, motion, config, now_ns):
     if type(image_uncertainty) not in (int, float) or not math.isfinite(image_uncertainty) or image_uncertainty < 0:
         return fail('IMAGE_UNCERTAINTY_INVALID', '成像区间误差无效',
                     image_time_uncertainty_ms=str(image_uncertainty))
-    angle_uncertainty = abs(omega)*(image_uncertainty+uncertainty)/1000
+    # 角度不确定度 = 光积分期间转过的角度 + 时钟映射误差。
+    # 整帧读出窗口（本机 166.5 ms，半区间 83.3 ms）只决定像素何时到主机，
+    # 不改变这一帧代表的角度：2000 us 曝光在 252.6 °/s 下只扫过 0.5°，
+    # 画面里 7.6° 宽的焊缝也证明没有拖影；中点那段固定偏移已由 stop_shift_ms 标定吸收。
+    # 旧式拿半帧窗口当不确定度（21.0°），既与 EXPOSURE_SWEEP 按 2 ms 判自相矛盾，
+    # 又让任何小于 21.6° 的容差恒拒 —— 20° 的现场因此每一帧都被挡。
+    sweep_ms = (timing.get('exposure_us') or 0) / 2000
+    angle_uncertainty = abs(omega)*(sweep_ms+uncertainty)/1000
     if motion.stop_tolerance_deg is not None and angle_uncertainty >= motion.stop_tolerance_deg:
-        return fail('ANGLE_UNCERTAINTY', '卷帘曝光及时间映射误差超过停车角度容许范围',
+        return fail('ANGLE_UNCERTAINTY',
+                    f'时间误差折算 {angle_uncertainty:.1f}° ≥ 容差 {motion.stop_tolerance_deg:.0f}°'
+                    f'（曝光 {sweep_ms:.1f} + 时钟 {uncertainty:.1f} ms）',
                     angle_uncertainty_deg=round(angle_uncertainty, 3),
+                    exposure_ms=sweep_ms, clock_uncertainty_ms=uncertainty,
                     stop_tolerance_deg=motion.stop_tolerance_deg)
     if motion.maximum_frame_age_ms is not None and (now_ns-image_ns)/1e6 > motion.maximum_frame_age_ms:
         return fail('FRAME_EXPIRED', '图像过期',

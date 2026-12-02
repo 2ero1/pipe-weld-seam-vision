@@ -1411,7 +1411,7 @@ public partial class MainWindow : Window
 			Timing.Text = $"{value2}\n初始外圆定位      {N(property, "initial_circle_ms"):F1} ms\n提取边缘 / 拟合   {N(property, "edge_collect_ms"):F1} / {N(property, "circle_fit_ms"):F1} ms\n外圆质量校验      {N(property, "circle_quality_ms"):F1} ms\n焊缝匹配 / 测角   {N(property, "seam_compute_ms"):F1} ms\n本帧处理至结果    {N(property, "input_to_result_ms"):F1} ms";
 			if (S(property, "exposure_timestamp_verified") == "True")
 			{
-				Timing.Text += $"\n成像参考至收帧    {N(property, "image_to_receive_ms"):F1} ms\n卷帘成像时间区间  ±{N(property, "image_time_uncertainty_ms"):F1} ms";
+				Timing.Text += $"\n成像参考至收帧    {N(property, "image_to_receive_ms"):F1} ms\n整帧读出半区间  ±{N(property, "image_time_uncertainty_ms"):F1} ms（不判容差）";
 			}
 			UpdateImagingQuality(e);
 			JsonElement property2 = e.GetProperty("motion");

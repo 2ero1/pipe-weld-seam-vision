@@ -526,9 +526,20 @@ public partial class MainWindow : Window
 		string text2 = ((text.Length > 4) ? text.Substring(text.Length - 4) : text);
 		if (!num.HasValue || num.Value <= 0.0)
 		{
-			LiveBrightness.Text = "等待定位…";
-			LiveBrightness.Foreground = new SolidColorBrush(Color.FromRgb(0x8F, 0xA3, 0xBC));
-			LiveBrightnessNote.Text = "正在找管端圆心（约 1 秒）；若一直不动，把管端调进画面中央";
+			if (num2.HasValue && num2.Value >= 30.0)
+			{
+				// 整屏发白时圆心也找不到：先报过曝，否则一直显示「等待定位」，
+				// 操作员以为功能坏了，继续加光只会更糟。
+				LiveBrightness.Text = "过曝";
+				LiveBrightness.Foreground = Brushes.OrangeRed;
+				LiveBrightnessNote.Text = $"画面整体饱和 {num2.Value:F0}%，先降低光源到 6~15%；圆心要等亮度降下来才找得到 · 帧 {text2}";
+			}
+			else
+			{
+				LiveBrightness.Text = "等待定位…";
+				LiveBrightness.Foreground = new SolidColorBrush(Color.FromRgb(0x8F, 0xA3, 0xBC));
+				LiveBrightnessNote.Text = "正在找管端圆心（约 1 秒）；若一直不动，把管端调进画面中央";
+			}
 			return;
 		}
 		double value = num.Value;
@@ -545,7 +556,14 @@ public partial class MainWindow : Window
 			return;
 		}
 		LiveBrightness.Text = $"{value:F0} / {num3:F1}%";
-		if (value >= 250.0 && num3 >= 6.0)
+		if (value >= 250.0 && num3 > 30.0)
+		{
+			// P95 到 255 就顶格：过曝后它不会再变，能动的只有饱和占比。
+			// 必须单独判，否则 100% 饱和会被报成「已在标定亮度上」。
+			LiveBrightness.Foreground = Brushes.OrangeRed;
+			LiveBrightnessNote.Text = $"过曝：饱和 {num3:F1}%，降低光源到 6~15%（P95 已顶到 255，不再是读数）· {text3} · 帧 {text2}";
+		}
+		else if (value >= 250.0 && num3 >= 6.0)
 		{
 			LiveBrightness.Foreground = Brushes.MediumSpringGreen;
 			LiveBrightnessNote.Text = $"已在标定亮度上 · {text3} · 帧 {text2}";
@@ -1129,9 +1147,11 @@ public partial class MainWindow : Window
 			case 'e':
 				if (text == "live_error")
 				{
-					CenteringStatus.Text = "实时取流异常";
-					CenteringStatus.Foreground = Brushes.OrangeRed;
-					AddLog("实时取流异常：" + S(e, "message"));
+					// 单帧算不出外圆（过曝/遮挡）不是取流故障，别把整个状态刷成红色。
+					bool perFrame = S(e, "kind") == "frame";
+					CenteringStatus.Text = perFrame ? "本帧无法定位（取流正常）" : "实时取流异常";
+					CenteringStatus.Foreground = perFrame ? Brushes.Gold : Brushes.OrangeRed;
+					AddLog((perFrame ? "" : "实时取流异常：") + S(e, "message"));
 				}
 				return;
 			case 'f':

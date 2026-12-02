@@ -476,6 +476,8 @@ class Engine:
         # 粗定位 165 ms，只在没有精确圆心时每 5 秒重算一次，摊到 5fps 上可以忽略。
         self.live_circle_fallback = None
         self.live_circle_fallback_at = 0.0
+        # 单帧算不出外圆不是取流故障（过曝/遮挡都会），限频上报，避免每秒刷一条。
+        self.live_last_error_at = 0.0
         # 上一根检测成功的管半径，用于粗定位落到背景亮窗时的退路。
         self.last_good_radius = None
         self.io_abort = threading.Event()
@@ -1686,8 +1688,14 @@ class Engine:
     def start_live(self):
         if self.io_is_running():
             raise RuntimeError('Line0触发联动正在运行，请先停止')
-        if self.live_is_running() or getattr(self.camera, 'live_mode', False):
+        if self.live_is_running():
             raise RuntimeError('实时取流已经启动')
+        if getattr(self.camera, 'live_mode', False):
+            # 上次取流异常退出时相机仍停在实时模式：先恢复，否则每次启动都被这句挡住。
+            try:
+                self.camera.stop_live()
+            except Exception as exc:
+                raise RuntimeError(f'相机仍停在实时模式，恢复单帧失败：{exc}；请重新连接相机')
         self.camera.start_live()
         self.live_stop.clear()
         self.live_latest = None
@@ -1738,6 +1746,7 @@ class Engine:
     def live_capture_loop(self):
         next_preview = 0.0
         preview_interval = 1.0 / max(1.0, float(self.config.get('live', {}).get('preview_fps', 5.0)))
+        fails = 0
         while not self.live_stop.is_set():
             try:
                 gray, timing = self.camera.stream_frame(1000)
@@ -1756,6 +1765,10 @@ class Engine:
                     if circle is not None:
                         inner_p95, saturation_pct = algorithm.imaging_brightness(
                             gray, circle[0], circle[1], circle[2])
+                    else:
+                        # 整屏发白时圆心也找不到：仍要报「是不是过曝」，否则界面只会说
+                        # 「等待定位」，操作员以为功能坏了，继续加光越加越糟。
+                        saturation_pct = float((gray[::4, ::4] >= 250).mean() * 100.0)
                     preview = gray
                     max_side = int(self.config.get('live', {}).get('preview_max_side', 1000))
                     scale = min(1.0, max_side / max(gray.shape))
@@ -1768,10 +1781,31 @@ class Engine:
                                          inner_p95=None if inner_p95 is None else round(inner_p95, 1),
                                          saturation_pct=None if saturation_pct is None else round(saturation_pct, 2),
                                          radius_px=radius_live)
+                fails = 0
             except Exception as exc:
-                if not self.live_stop.is_set():
-                    self.output.emit('live_error', message=str(exc))
-                break
+                # 单帧超时不等于链路坏了：相机偶尔丢一拍很常见。旧实现一次异常就 break，
+                # 界面停在「取流中」却不再刷新；而且 camera.live_mode 仍是 True，
+                # 再点启动只会报「已经启动」。改成退避重试，连续失败才收尾。
+                if self.live_stop.is_set():
+                    break
+                fails += 1
+                if fails == 1 or fails % 20 == 0:
+                    self.output.emit('live_error', kind='stream',
+                                     message=f'实时取流异常（第 {fails} 次）：{exc}')
+                if fails >= 20:
+                    break
+                time.sleep(0.2)
+        if not self.live_stop.is_set():
+            # 连续失败退出：把相机恢复单帧模式，否则界面能点「开始」但每次都被拒。
+            self.live_stop.set()
+            try:
+                self.camera.stop_live()
+            except Exception as exc:
+                self.output.emit('live_error', kind='stream',
+                                 message=f'实时取流已停止，相机恢复单帧失败：{exc}；请重新连接相机')
+            else:
+                self.output.emit('live_stopped',
+                                 message='实时取流因连续异常已停止，相机已恢复单帧模式')
 
     def live_process_loop(self):
         # 只保留最新帧，算法慢时主动丢弃旧帧，防止延迟无限累积。
@@ -1826,7 +1860,11 @@ class Engine:
                         event['source_image'] = base64.b64encode(source_jpg).decode('ascii')
                 self.output.emit('live_result', **event)
             except Exception as exc:
-                self.output.emit('live_error', frame_num=frame_num, message=str(exc))
+                # 过曝/遮挡时本帧本来就算不出圆心，这不是取流故障；限频上报。
+                if now - self.live_last_error_at >= 5.0:
+                    self.live_last_error_at = now
+                    self.output.emit('live_error', kind='frame', frame_num=frame_num,
+                                     message=f'本帧无法定位外圆（画面过曝或遮挡）：{exc}')
 
     def stop_live(self):
         if not self.live_is_running() and not getattr(self.camera, 'live_mode', False):

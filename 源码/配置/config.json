@@ -28,8 +28,8 @@
   "motion": {
     "workpiece_angular_velocity_deg_s": -252.6316,
     "angle_bias_deg": 0,
-    "target_angle_deg": 180.0,
-    "stop_tolerance_deg": 90,
+    "target_angle_deg": 270.0,
+    "stop_tolerance_deg": 20,
     "target_pass": "next_pass",
     "receiver_delay_ms": null,
     "minimum_receiver_lead_ms": 0.0,

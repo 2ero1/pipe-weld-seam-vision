@@ -685,7 +685,7 @@ class Engine:
             '',
             '运行参数（本次启动时的快照，事后改配置不影响这里）',
             f"  工件角速度  {motion.get('workpiece_angular_velocity_deg_s')} °/s",
-            f"  目标角      {motion.get('target_angle_deg')} °（正下方=180）",
+            f"  目标角      {motion.get('target_angle_deg')} °",
             f"  补偿        stop_shift_ms={control.stop_shift_ms}"
             f"（≈{(motion.get('workpiece_angular_velocity_deg_s') or 0)*control.stop_shift_ms/1000:+.2f}°）",
             f"  角度容差    stop_tolerance_deg={motion.get('stop_tolerance_deg')}",

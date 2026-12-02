@@ -60,14 +60,20 @@ def result_view(result, motion, now_ns):
     if motion.target_pass == 'skip_next_pass':
         image_distance += 360
     shift = result.get('io_stop', {}).get('stop_shift_ms', 0.0)
+    # 监控页只说「多久后发停车信号」，不写停在哪；目标角与容差必须显式带出来，
+    # 否则现场改了停车位置只能去配置页翻，停歪了也无从对照。
+    tol = motion.stop_tolerance_deg or 0.0
+    target_note = (f'目标 {motion.target_angle_deg:.0f}° ±{tol:.0f}°'
+                   f'（{(motion.target_angle_deg-tol) % 360:.0f}~{(motion.target_angle_deg+tol) % 360:.0f}°）')
     if number(shift):
         photo_wait = image_distance / abs(omega) + shift / 1000
         view.update(image_arrival_wait_s=image_distance/abs(omega), image_stop_shift_ms=shift,
                     image_stop_wait_s=photo_wait if photo_wait >= 0 else None,
-                    image_stop_note=(f'从本图成像时刻起算\n含停车补偿 {shift:+.2f} ms' if photo_wait >= 0
-                                     else '本图成像时已越过补偿刹车点'))
+                    image_stop_note=(f'{target_note}\n从本图成像时刻起算，含补偿 {shift:+.2f} ms'
+                                     if photo_wait >= 0
+                                     else f'{target_note}\n本图成像时已越过补偿刹车点'))
     else:
-        view['image_stop_note'] = '停车补偿无效，无法计算'
+        view['image_stop_note'] = target_note + '\n停车补偿无效，无法计算'
     image_ns = timing.get('image_time_ns')
     if type(image_ns) is int and timing.get('exposure_timestamp_verified') and timing.get('event_frame_verified'):
         view.update(timing_source='VERIFIED_IMAGE_TIME', wait_title='结果时刻剩余参考',

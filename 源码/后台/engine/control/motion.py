@@ -11,9 +11,11 @@ class MotionConfig:
     workpiece_angular_velocity_deg_s: float | None = None
     # 图像测角到机械零位的修正；正值表示顺时针增加，默认不修正。
     angle_bias_deg: float = 0.0
+    # 停车目标角度（图像坐标）。此处 180 只是 dataclass 兜底值，实际以 config.json 的
+    # motion.target_angle_deg 为准：0=正上、90=正右、180=正下、270=正左。
     target_angle_deg: float = 180.0
     # 可接受停止带的半宽（度）。以 target_angle_deg 为中心，停在带内即合格。
-    # 90 表示"水平线以下即可"；越小越贴近正下方，抗误差裕量越大。
+    # 越大越宽松；越小越贴近配置的目标角，抗误差裕量越大。
     stop_tolerance_deg: float | None = None
     # next_pass=最近一次未来经过；skip_next_pass=跳过最近一次再等一圈。
     target_pass: str | None = None
@@ -221,7 +223,7 @@ def plan_braking(angle_deg, seam_status, frame_id, capture, config,
     tolerance = config.stop_tolerance_deg or 0.0
     lead = config.minimum_receiver_lead_ms
 
-    # 主策略：瞄准停止带中心（正下方 180°），此处误差裕量最大。
+    # 主策略：瞄准停止带中心（即配置的 target_angle_deg），此处误差裕量最大。
     center_output = result['constant_speed_arrival_from_output_ms']
     wait_output_center = center_output-advance_ms
     if wait_output_center-config.receiver_delay_ms > lead:
@@ -231,7 +233,7 @@ def plan_braking(angle_deg, seam_status, frame_id, capture, config,
         # 兜底：中心点已来不及制动，退到停止带内最靠后的可接受点，并保留安全余量，
         # 保证命令落点严格在带内、不会压在边界上。
         if tolerance <= 0:
-            return fail('TOO_LATE_TO_BRAKE', '最近一次正下方位置已来不及刹停；本帧禁止下发制动等待值')
+            return fail('TOO_LATE_TO_BRAKE', '最近一次目标角位置已来不及刹停；本帧禁止下发制动等待值')
         safety = min(5.0, tolerance*0.2)
         fallback_ms = result['stop_center_after_output_ms']+(tolerance-safety)/omega*1000
         fallback_output = fallback_ms-advance_ms
@@ -254,7 +256,7 @@ def plan_braking(angle_deg, seam_status, frame_id, capture, config,
     stop_error_deg = (stop_angle-config.target_angle_deg+180) % 360-180
     if abs(stop_error_deg) > tolerance+1e-9:
         return fail('STOP_OUTSIDE_BAND', f'预测停点 {stop_angle:.2f} deg 超出可接受带 {tolerance:.2f} deg')
-    reason = ('瞄准停止带中心（正下方）；基于实测制动模型；需现场验证且本函数不下发控制'
+    reason = ('瞄准停止带中心（配置的目标角）；基于实测制动模型；需现场验证且本函数不下发控制'
               if mode == 'CENTER' else
               '停止带中心已来不及，退至带内末缘以保住合格停止；需现场验证且本函数不下发控制')
     result.update(brake_status='PLANNED', brake_reason=reason,

@@ -1445,7 +1445,8 @@ public partial class MainWindow : Window
 			else if (num3.HasValue)
 			{
 				double valueOrDefault3 = num3.GetValueOrDefault();
-				WaitLabel.Text = "匀速到正下方";
+				double? targetDeg = OptionalNumber(property2, "target_angle_deg");
+				WaitLabel.Text = (targetDeg.HasValue ? $"匀速到目标角 {targetDeg.Value:F0}°" : "匀速到目标角");
 				WaitTime.Text = $"{valueOrDefault3:F0} ms";
 				WaitTime.Foreground = Brushes.Gold;
 			}
@@ -2141,6 +2142,7 @@ public partial class MainWindow : Window
 		SyncImageSaving();
 		JsonNode node2 = config["motion"];
 		Omega.Text = Setting(node2, "workpiece_angular_velocity_deg_s");
+		TargetAngle.Text = Setting(node2, "target_angle_deg");
 		StopTolerance.Text = Setting(node2, "stop_tolerance_deg");
 		Bias.Text = Setting(node2, "angle_bias_deg");
 		Delay.Text = Setting(node2, "receiver_delay_ms");
@@ -2302,6 +2304,12 @@ public partial class MainWindow : Window
 			jsonNode["trigger_exposure_delay_ms"] = Number(ExposureDelay.Text);
 			JsonNode? jsonNode2 = jsonObject["motion"];
 			jsonNode2["workpiece_angular_velocity_deg_s"] = Number(Omega.Text);
+			// 目标角不能为空（引擎要求 [0,360)）。留空表示不改，保留原值，不做默认值猜测。
+			double? targetAngle = Number(TargetAngle.Text);
+			if (targetAngle.HasValue)
+			{
+				jsonNode2["target_angle_deg"] = targetAngle.Value;
+			}
 			jsonNode2["stop_tolerance_deg"] = Number(StopTolerance.Text);
 			jsonNode2["angle_bias_deg"] = Number(Bias.Text).GetValueOrDefault();
 			jsonNode2["receiver_delay_ms"] = Number(Delay.Text);

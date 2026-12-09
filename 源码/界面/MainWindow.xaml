@@ -61,7 +61,7 @@
                 <TextBlock Name="IoToggleText" Text="启动" FontWeight="SemiBold" />
               </Button>
               <StackPanel DockPanel.Dock="Right" Width="126" Margin="12,0,0,0">
-                <CheckBox Name="SaveImages" Content="保存图像" IsEnabled="False" Margin="0,9,0,0" ToolTip="开启时每帧保存原图、候选图和最终图；开关仅额外控制中间结果图。已排队的帧按原设置完成。" Click="SaveImagesClicked" />
+                <CheckBox Name="SaveImages" Content="保存图像" IsEnabled="False" Margin="0,9,0,0" ToolTip="开启时每帧保存原图（raw.bmp）与带箭头的最终结果图（结果.jpg）；中间调试图另由「保存中间结果图」控制。已排队的帧按原设置完成。" Click="SaveImagesClicked" />
                 <TextBlock Name="ImageSaveState" Text="读取中" Foreground="#9EB0C6" FontSize="12" Margin="20,4,0,0" TextWrapping="Wrap" />
               </StackPanel>
               <WrapPanel Name="Actions">
@@ -135,6 +135,9 @@
                       <StackPanel Grid.Column="2">
                         <TextBlock Text="识别状态" Foreground="#9EB0C6" />
                         <TextBlock Name="Judge" Text="等待" FontSize="24" Margin="0,10,0,0" Foreground="#8FA3BC" />
+                        <TextBlock Name="SeamForm" Text="形态 —" FontSize="12" Margin="0,7,0,0"
+                                   Foreground="#9EB0C6" TextWrapping="Wrap"
+                                   ToolTip="按「焊缝中心比两侧基线亮多少」判：中心亮 → 白焊缝，中心暗 → 黑焊缝。实测黑焊缝中心比两侧暗 40~87 灰度，白焊缝只暗 0~11 灰度。与算法走了哪条支路无关。" />
                       </StackPanel>
                     </Grid>
                   </Border>
@@ -142,6 +145,8 @@
                     <StackPanel>
                       <TextBlock Text="焊缝候选 · 按排序分排名" FontWeight="SemiBold" />
                       <TextBlock Name="Gap" Text="排序分之差 —" Foreground="#F0C978" Margin="0,5,0,5" TextWrapping="Wrap" />
+                      <TextBlock Name="KnurlState" Text="刀纹 Hc_dt —" Foreground="#9EB0C6" Margin="0,0,0,5" TextWrapping="Wrap"
+                                 ToolTip="去趋势横向性：每列沿半径减 21 行中值后，径向梯度 ÷ 角向梯度。只在「暗带三连不命中且暗带 base 不过 0.45」时参与改判；黑焊缝帧读出 2~3 是正常的，不代表该改判。" />
                       <DataGrid Name="CandidateGrid" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False" HeadersVisibility="Column" MinRowHeight="26" MinHeight="104" ScrollViewer.VerticalScrollBarVisibility="Disabled" ScrollViewer.HorizontalScrollBarVisibility="Disabled" Background="#F1F5F9" Foreground="#152236" GridLinesVisibility="Horizontal">
                         <FrameworkElement.Resources>
                           <ResourceDictionary>
@@ -162,7 +167,7 @@
                           <DataGridTextColumn Header="说明" Width="1.4*" ElementStyle="{StaticResource CandidateCell}" Binding="{Binding Label}" />
                         </DataGrid.Columns>
                       </DataGrid>
-                      <TextBlock Text="「排序分」决定名次：基^0.75 × 深 × 宽（三项各自帧内归一化）。基＝两侧反向阶跃的绝对幅度，深＝带内比槽外暗多少，宽＝半高全宽；三个数写在「说明」列的首选行里，可自行复算。「锐度」是边缘对比度，只用于门限 0.12 与刀纹折扣，不参与排名；它整体偏低说明对焦或光源不对，不是焊缝弱。「成对」是 4 个半径段里有几段成立，属门限指标（带宽 ≥8° 用 0.28，其余 0.35）。" FontSize="11" Foreground="#9EB0C6" TextWrapping="Wrap" Margin="0,8,0,0" />
+                      <TextBlock Text="「排序分」决定名次：基^0.75 × 深 × 宽（三项各自帧内归一化）。基＝两侧反向阶跃的绝对幅度，深＝带内比槽外暗多少，宽＝半高全宽；三个数写在「说明」列的首选行里，可自行复算。「锐度」是边缘对比度，只用于门限 0.12（走亮带时不看它）与刀纹折扣，不参与排名；它整体偏低说明对焦或光源不对，不是焊缝弱。「成对」是 4 个半径段里有几段成立，属门限指标（带宽 ≥8° 用 0.28，其余 0.35）。" FontSize="11" Foreground="#9EB0C6" TextWrapping="Wrap" Margin="0,8,0,0" />
                     </StackPanel>
                   </Border>
                   <Border Style="{StaticResource ProductionCard}" Margin="0,8,0,0">
@@ -171,7 +176,7 @@
                         <TextBlock Text="本帧耗时 / 结果发布" FontWeight="SemiBold" />
                         <TextBlock Name="ImagingQuality" Text="成像 —" HorizontalAlignment="Right" VerticalAlignment="Center"
                                    FontSize="12" Foreground="#9EB0C6"
-                                   ToolTip="内壁环带（0.10R~0.85R）的 P95 灰度与饱和像素占比。标定状态为 P95=255、饱和 9%；偏离时判据会整体漂移，先调光源再看结果。" />
+                                   ToolTip="内壁环带（0.10R~0.85R）的 P95 灰度与饱和像素占比。语料实测：P95 中位 246（234~255 都能正常判），饱和随内壁洁净度变化——黑焊缝 1~3%，白焊缝可到 13%。偏离时判据会整体漂移，先调光源再看结果。" />
                       </Grid>
                       <Grid Margin="0,9,0,0">
                         <Grid.ColumnDefinitions>
@@ -319,11 +324,11 @@
                 <TextBlock Name="DistanceText" Text="中心距：—" Margin="0,5" />
                 <TextBlock Name="CenteringQuality" Text="质量：—" Margin="0,5" Foreground="#9EB0C6" />
                 <Border Background="#12202F" CornerRadius="6" Padding="12,9" Margin="0,14,0,0"
-                        ToolTip="内壁环带（0.10R~0.85R）的 P95 灰度与饱和像素占比，按实时取流的 5fps 刷新。标定状态为 P95=255、饱和 9%，偏离时焊缝判据会整体漂移。">
+                        ToolTip="内壁环带（0.10R~0.85R）的 P95 灰度与饱和像素占比，按实时取流的 5fps 刷新。语料实测 P95 中位 246；饱和：黑焊缝 1~3%，白焊缝可到 13%（内壁越干净反光越强，属正常）。">
                   <StackPanel>
                     <TextBlock Text="光源亮度 · 内壁 P95 / 饱和" FontSize="12" Foreground="#9EB0C6" />
                     <TextBlock Name="LiveBrightness" Text="—" FontSize="26" FontWeight="SemiBold" Foreground="#8FA3BC" Margin="0,2,0,0" />
-                    <TextBlock Name="LiveBrightnessNote" Text="目标：P95 到 255，饱和 9%" FontSize="11" Foreground="#9EB0C6" TextWrapping="Wrap" Margin="0,3,0,0" />
+                    <TextBlock Name="LiveBrightnessNote" Text="参考：P95 约 246（语料中位），234 以上可正常判" FontSize="11" Foreground="#9EB0C6" TextWrapping="Wrap" Margin="0,3,0,0" />
                   </StackPanel>
                 </Border>
                 <TextBlock Text="调整目标：中心距尽量接近 0 px。内圆虚焦时仅作姿态参考，不参与正式测角。" TextWrapping="Wrap" Foreground="#9EB0C6" Margin="0,14,0,0" />
@@ -356,9 +361,25 @@
             <RowDefinition Height="Auto" />
             <RowDefinition />
           </Grid.RowDefinitions>
-          <TextBlock Text="左列：焊缝展开条带（中心 ±40°）、首选候选的三项依据（基/深/宽）与前三候选缩略图；右列：候选标记轨、各角度最强边缘响应曲线、两侧边缘响应、角向暗带深度。&#xA;三条曲线的横轴都是角度（向上 0°、顺时针）；轨上 #1/#2/#3 的竖旗标就是候选所在角度，与下方曲线同一横轴，标签不会压住曲线。" Margin="0,0,0,12" TextWrapping="Wrap" LineHeight="26" />
+          <TextBlock Text="左列：焊缝展开条带（中心 ±40°）、首选候选的三项依据（基/深/宽）与前三候选条带；右列：候选标记轨、各角度最强边缘响应曲线、两侧边缘响应、角向暗带深度。&#xA;三条曲线的横轴都是角度（向上 0°、顺时针）；轨上 #1/#2/#3 的竖旗标就是候选所在角度，与下方曲线同一横轴，标签不会压住曲线。&#xA;走亮带判定时（白焊缝），展开条带是取反后的画面，标题会写明。&#xA;排序分是基^0.75 × 深 × 宽三项帧内归一化后的乘积；锐度、成对是门限项，不参与排名。" Margin="0,0,0,12" TextWrapping="Wrap" LineHeight="26" />
           <Border Grid.Row="1" Style="{StaticResource Card}">
-            <Image Name="CandidatePreview" Stretch="Uniform" />
+            <Grid>
+              <Image Name="CandidatePreview" Stretch="Uniform" />
+              <TextBlock Text="尚未检测：连接相机拍照、连续测量或导入图片后，这里显示该帧的证据板。"
+                         Margin="24" TextAlignment="Center" HorizontalAlignment="Center" VerticalAlignment="Center"
+                         Foreground="#8495AC" TextWrapping="Wrap" MaxWidth="420">
+                <TextBlock.Style>
+                  <Style TargetType="TextBlock">
+                    <Setter Property="Visibility" Value="Collapsed" />
+                    <Style.Triggers>
+                      <DataTrigger Binding="{Binding Source, ElementName=CandidatePreview}" Value="{x:Null}">
+                        <Setter Property="Visibility" Value="Visible" />
+                      </DataTrigger>
+                    </Style.Triggers>
+                  </Style>
+                </TextBlock.Style>
+              </TextBlock>
+            </Grid>
           </Border>
         </Grid>
       </TabItem>
@@ -391,12 +412,23 @@
                   <TextBlock Text="触发命令起点到曝光开始 / ms" />
                   <TextBlock Text="必须实测标定，未标定留空" Foreground="#9EB0C6" FontSize="12" Margin="0,4,0,0" />
                   <TextBox Name="ExposureDelay" />
+                  <Border Background="#12202F" CornerRadius="6" Padding="12,10" Margin="0,16,0,0">
+                    <StackPanel>
+                      <TextBlock Text="焊缝判据 · 刀纹门限" FontWeight="SemiBold" />
+                      <TextBlock Text="刀纹 Hc_dt（按刀纹峰取值）。实测：白 4.59 / 白2 3.72 / 白3 6.03 / 白4 3.03；黑焊缝候选最高 2.80。调小：更容易采信白焊缝，也更容易被干扰条骗到；调大：更保守，可能把真白焊缝退回「需复核」。" Foreground="#9EB0C6" FontSize="11" TextWrapping="Wrap" Margin="0,5,0,0" />
+                      <TextBox Name="KnurlHc" />
+                      <WrapPanel>
+                        <Button Name="SaveSeamJudgeButton" Content="保存判据" Click="SaveSeamJudge" />
+                      </WrapPanel>
+                      <TextBlock Name="SeamJudgeStatus" Text="只改这一个数，不重连相机，下一帧生效。" Foreground="#63CFFF" TextWrapping="Wrap" FontSize="11" Margin="0,4,0,0" />
+                    </StackPanel>
+                  </Border>
                 </StackPanel>
               </Border>
               <Border Grid.Column="2" Style="{StaticResource Card}" VerticalAlignment="Top">
                 <StackPanel>
                   <TextBlock Text="图像与结果保存" Style="{StaticResource SectionTitle}" />
-                  <TextBlock Text="「保存图像」开启时，每帧默认保存原图、候选图、最终结果图及结果记录；关闭时仅保留结果记录。" Foreground="#9EB0C6" TextWrapping="Wrap" Margin="0,0,0,6" />
+                  <TextBlock Text="「保存图像」开启时，每帧保存原图 raw.bmp 与带箭头的最终结果图 结果.jpg；关闭时只保留结果记录。定位失败或停车被拒的帧还会另附一份 说明.txt（判据实测值 + 候选明细）。" Foreground="#9EB0C6" TextWrapping="Wrap" Margin="0,0,0,6" />
                   <CheckBox Name="DebugEnabled" Content="保存中间结果图" />
                   <TextBlock Text="排查问题时开启；正常生产关闭可减少磁盘占用。" Foreground="#9EB0C6" FontSize="12" TextWrapping="Wrap" />
                   <TextBlock Text="运行数据目录" Margin="0,12,0,0" />

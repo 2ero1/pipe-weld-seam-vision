@@ -49,6 +49,8 @@ public partial class MainWindow : Window
 
 	private bool savingMaintenance;
 
+	private bool savingSeamJudge;
+
 	private bool startupReady;
 
 	private int archiveSequence;
@@ -489,7 +491,7 @@ public partial class MainWindow : Window
 		}
 		double value = num.Value;
 		double num3 = num2 ?? 0.0;
-		double num4 = (255.0 / value - 1.0) * 100.0;
+		double num4 = (246.0 / value - 1.0) * 100.0;
 		string text;
 		Brush foreground;
 		if (value < 30.0)
@@ -498,19 +500,25 @@ public partial class MainWindow : Window
 			ImagingQuality.Foreground = Brushes.Orange;
 			return;
 		}
-		if (value >= 250.0 && num3 >= 6.0)
+		// 口径同对中辅助：语料 P95 中位 246、最低 234，饱和黑焊缝 1~3% / 白焊缝可到 13%。
+		if (num3 > 25.0)
+		{
+			text = "过曝风险";
+			foreground = Brushes.OrangeRed;
+		}
+		else if (value >= 236.0)
 		{
 			text = "正常";
 			foreground = Brushes.MediumSpringGreen;
 		}
-		else if (value >= 235.0)
+		else if (value >= 225.0)
 		{
-			text = $"略暗，光源提高 {num4:F0}%";
+			text = $"略低，可提高 {num4:F0}%";
 			foreground = Brushes.Gold;
 		}
 		else
 		{
-			text = $"偏暗，光源提高 {num4:F0}%";
+			text = $"偏暗，提高 {num4:F0}%";
 			foreground = Brushes.Orange;
 		}
 		ImagingQuality.Text = $"内壁 {value:F0} · 饱和 {num3:F1}% · {text}";
@@ -544,7 +552,9 @@ public partial class MainWindow : Window
 		}
 		double value = num.Value;
 		double num3 = num2 ?? 0.0;
-		double num4 = (255.0 / value - 1.0) * 100.0;
+		// 以语料实测中位 246 为目标，不再以 255 为目标：234~255 都能正常判，
+		// 拿 255 当基准会让正常帧也被提示「提高 9%」，现场越调越过曝。
+		double num4 = (246.0 / value - 1.0) * 100.0;
 		double? num5 = OptionalNumber(e, "radius_px");
 		string text3 = (num5.HasValue ? $"R{num5.Value:F0}" : "R—");
 		if (value < 30.0)
@@ -556,27 +566,27 @@ public partial class MainWindow : Window
 			return;
 		}
 		LiveBrightness.Text = $"{value:F0} / {num3:F1}%";
-		if (value >= 250.0 && num3 > 30.0)
+		if (num3 > 25.0)
 		{
-			// P95 到 255 就顶格：过曝后它不会再变，能动的只有饱和占比。
-			// 必须单独判，否则 100% 饱和会被报成「已在标定亮度上」。
+			// 语料实测：黑焊缝饱和 1~3%，白焊缝可到 13%。超过 25% 才是过曝，
+			// 不能拿 9% 当上限——内壁干净的管子本来就更亮。
 			LiveBrightness.Foreground = Brushes.OrangeRed;
-			LiveBrightnessNote.Text = $"过曝：饱和 {num3:F1}%，降低光源到 6~15%（P95 已顶到 255，不再是读数）· {text3} · 帧 {text2}";
+			LiveBrightnessNote.Text = $"过曝风险：饱和 {num3:F1}%，降低光源（语料黑焊缝 1~3%、白焊缝可到 13%）· {text3} · 帧 {text2}";
 		}
-		else if (value >= 250.0 && num3 >= 6.0)
+		else if (value >= 236.0)
 		{
 			LiveBrightness.Foreground = Brushes.MediumSpringGreen;
-			LiveBrightnessNote.Text = $"已在标定亮度上 · {text3} · 帧 {text2}";
+			LiveBrightnessNote.Text = $"亮度正常 · 语料 P95 中位 246，234 以上都能正常判 · {text3} · 帧 {text2}";
 		}
-		else if (value >= 235.0)
+		else if (value >= 225.0)
 		{
 			LiveBrightness.Foreground = Brushes.Gold;
-			LiveBrightnessNote.Text = $"略暗，再提高约 {num4:F0}%（目标 255）· {text3} · 帧 {text2}";
+			LiveBrightnessNote.Text = $"略低于典型值，可再提高约 {num4:F0}%（参考 246）· {text3} · 帧 {text2}";
 		}
 		else
 		{
 			LiveBrightness.Foreground = Brushes.Orange;
-			LiveBrightnessNote.Text = $"偏暗，需提高约 {num4:F0}%（目标 255）· {text3} · 帧 {text2}";
+			LiveBrightnessNote.Text = $"偏暗（低于 225），建议提高约 {num4:F0}%（参考 246）· {text3} · 帧 {text2}";
 		}
 	}
 
@@ -1353,6 +1363,10 @@ public partial class MainWindow : Window
 			Placeholder.Visibility = Visibility.Visible;
 			currentId = S(e, "id");
 			Angle.Text = S(e, "angle_deg", "—") + "°";
+			// 刀纹定位时下方候选表仍是暗带池的排名，两者会差很远（白4：候选 54.39°、
+			// 输出 119.38°；1.1.52 起刀纹优先直接定位，差得更远）。不写明，现场会以为算错。
+			AngleNote.Text = (S(e, "seam_angle_source") == "KNURL_PEAK")
+				? "按刀纹峰定位（下方候选表仅供参考，可能不重合）" : "";
 			// circle_status 是外圆拟合结论（PASS/REVIEW），seam_status 才是焊缝结论；
 			// 1.1.41 起字段改名，避免把「焊缝未定位」读成「检测通过」。
 			bool flag3 = S(e, "circle_status") == "PASS" && (S(e, "seam_status") == "LOCATED" || S(e, "seam_status") == "MATCHED");
@@ -1379,6 +1393,38 @@ public partial class MainWindow : Window
 				Judge.Text = ((S(e, "seam_status") == "MATCHED") ? "匹配成功" : "定位成功");
 				Judge.Foreground = Brushes.MediumSpringGreen;
 			}
+			// 焊缝形态（1.1.47）：现场口径就是「白焊缝 / 黑焊缝」——焊缝在图像上
+			// 比周围亮还是暗。以前只能从角度和异常目录猜，现在每一帧直接写出来。
+			// 未定位时不猜形态：算法那边 seam_form 有默认值「黑焊缝」，直接显示会把
+			// 「没找到」说成「找到了黑的」。
+			string form = S(e, "seam_form", "");
+			if (!flag3)
+			{
+				SeamForm.Text = "形态 —（本帧未定位）";
+				SeamForm.Foreground = Brushes.LightSlateGray;
+			}
+			else
+			{
+				if (form.Length == 0)
+				{
+					form = (S(e, "seam_polarity") == "bright") ? "白焊缝" : "黑焊缝";
+				}
+				SeamForm.Text = "形态 " + form;
+				SeamForm.Foreground = (form == "白焊缝") ? Brushes.Khaki : Brushes.LightSteelBlue;
+			}
+			// 刀纹读数每帧都给（按最终角度算），门限随配置下发。
+			// 判据只在「暗带三连不命中且暗带 base 不过门限」时参与改判，所以要把
+			// 适用范围写清楚 —— 黑焊缝帧读到 2~3 是正常的，不是「该改判」。
+			string hc = S(e, "seam_knurl_hc", "");
+			string hcGate = S(e, "seam_knurl_gate", "");
+			KnurlState.Text = string.IsNullOrEmpty(hc)
+				? "刀纹 Hc_dt —（本帧无角度，未计算）"
+				: ("刀纹 Hc_dt " + hc + (string.IsNullOrEmpty(hcGate) ? "" : "（门限 " + hcGate + "）")
+					+ "　暗带站不住时才用于改判");
+			KnurlState.Foreground = (!string.IsNullOrEmpty(hc) && !string.IsNullOrEmpty(hcGate)
+				&& double.TryParse(hc, NumberStyles.Float, CultureInfo.InvariantCulture, out double hcv)
+				&& double.TryParse(hcGate, NumberStyles.Float, CultureInfo.InvariantCulture, out double hcg)
+				&& hcv >= hcg) ? Brushes.Gold : Brushes.LightSteelBlue;
 			// 分差一直是按排序分算的（seam.py 的 margin），以前标「最佳与次佳分差」，
 			// 与表里显示的「分数」并列时会被读成同一个量，标清楚。
 			// 未通过时这里改显示「哪一道门限没过」——现场最需要的一句话就在 seam_error 里，
@@ -1450,7 +1496,8 @@ public partial class MainWindow : Window
 			outputAngle.Text = (string)text4;
 			OutputAngleNote.Text = (num.HasValue ? "按匀速推算\n上方0° / 下方180°" : ((text3 == "OFFLINE") ? "离线图片无拍摄时间，无法推算" : ((text3 == "STOPPED") ? "停稳照片，仅测静态角度" : (string.IsNullOrWhiteSpace(Omega.Text) ? "请填写工件角速度" : ((text3 == "HARDWARE") ? "成像时间轴待核对" : (string.IsNullOrWhiteSpace(ExposureDelay.Text) ? "请标定触发到曝光延迟" : S(property2, "motion_reason", "无法计算")))))));
 			AngleLabel.Text = "焊缝测量角度";
-			AngleNote.Text = "";
+			// 不清空 AngleNote：它写的是本帧结果（如「已按刀纹峰定位」），
+			// 而 output 事件在 result 之后到达，清掉就等于没写。新一帧 result 会重设。
 			WaitNote.Text = "";
 			double? num2 = OptionalNumber(e, "wait_ms");
 			double? num3 = OptionalNumber(property2, "constant_speed_arrival_from_receiver_ms") ?? OptionalNumber(property2, "constant_speed_arrival_from_output_ms");
@@ -1640,6 +1687,11 @@ public partial class MainWindow : Window
 				IoState.Text = S(e, "message");
 				AddLog(IoState.Text);
 			}
+			else if (text == "maintenance_skipped")
+			{
+				// 1.1.54：目录被占用删不掉时不再中断整批，这里留一条日志便于现场追。
+				AddLog(S(e, "message", "目录被占用，已跳过"));
+			}
 			break;
 		case 18:
 			if (text == "io_write_requested")
@@ -1647,6 +1699,26 @@ public partial class MainWindow : Window
 				SetBrakeState(null, "未知（写入中）");
 				OutputState.Text = $"Line1 {S(e, "output_node", "未记录节点")} 请求值：{S(e, "requested_output_value")}；等待SDK写入与读回";
 				AddLog(OutputState.Text);
+			}
+			else if (text == "seam_judge_changed")
+			{
+				// 刀纹门限热更新：只写 config.json 的 seam 节点，不断相机、不动停车输出。
+				savingSeamJudge = false;
+				SaveSeamJudgeButton.IsEnabled = true;
+				bool reached = e.TryGetProperty("bright_knurl_hc", out JsonElement hcValue)
+					&& hcValue.ValueKind == JsonValueKind.Number;
+				if (reached)
+				{
+					double hcNow = hcValue.GetDouble();
+					KnurlHc.Text = hcNow.ToString("0.##", CultureInfo.InvariantCulture);
+					if (config["seam"] is JsonObject seamNode)
+					{
+						seamNode["bright_knurl_hc"] = hcNow;
+					}
+				}
+				SeamJudgeStatus.Text = S(e, "message", "刀纹门限已保存，下一帧生效。");
+				SeamJudgeStatus.Foreground = Brushes.MediumSpringGreen;
+				AddLog(SeamJudgeStatus.Text);
 			}
 			break;
 		case 17:
@@ -1656,6 +1728,13 @@ public partial class MainWindow : Window
 			}
 			goto IL_3093;
 		case 14:
+			if (text == "run_dir_rolled")
+			{
+				// 1.1.54：跨天自动切目录，这里同步「打开结果目录」的目标路径。
+				dataDir = S(e, "run_dir");
+				AddLog("数据目录已跨天切换：" + S(e, "run_dir"));
+			}
+			break;
 		case 22:
 		case 23:
 			break;
@@ -1752,7 +1831,8 @@ public partial class MainWindow : Window
 		else
 		{
 			JsonNode? jsonNode3 = config["debug_enabled"];
-			text = ((jsonNode3 != null && jsonNode3.GetValue<bool>()) ? "含中间结果图" : "原图 / 候选 / 最终");
+			// 1.1.44 起不再存候选图与逐帧 JSON：每帧只有 raw.bmp + 结果.jpg。
+			text = ((jsonNode3 != null && jsonNode3.GetValue<bool>()) ? "含中间结果图" : "原图 / 结果图");
 		}
 		imageSaveState.Text = (string)text;
 		ImageSaveState.Foreground = ((SaveImages.IsChecked == true) ? Brushes.MediumSpringGreen : Brushes.LightSlateGray);
@@ -1837,6 +1917,44 @@ public partial class MainWindow : Window
 		}
 	}
 
+	private async void SaveSeamJudge(object sender, RoutedEventArgs e)
+	{
+		// 只改刀纹门限：不停采集、不重连相机。现场调这个数大多发生在
+		// 「白焊缝偶尔判错」的时候，断一次相机就停一次线。
+		if (savingSeamJudge || closing)
+		{
+			return;
+		}
+		string raw = KnurlHc.Text.Trim();
+		if (!double.TryParse(raw, NumberStyles.Float, CultureInfo.InvariantCulture, out double hc)
+			|| hc < 1.0 || hc > 10.0)
+		{
+			SeamJudgeStatus.Text = "刀纹门限必须是 1.0~10.0 之间的数字（白焊缝实测 3.03~6.03，黑焊缝候选最高 2.80）。";
+			SeamJudgeStatus.Foreground = Brushes.OrangeRed;
+			return;
+		}
+		savingSeamJudge = true;
+		SaveSeamJudgeButton.IsEnabled = false;
+		SeamJudgeStatus.Text = "正在保存判据…";
+		SeamJudgeStatus.Foreground = Brushes.Gold;
+		try
+		{
+			await engine.Send(new
+			{
+				command = "set_seam_judge",
+				bright_knurl_hc = hc
+			});
+		}
+		catch (Exception ex)
+		{
+			savingSeamJudge = false;
+			SaveSeamJudgeButton.IsEnabled = true;
+			SeamJudgeStatus.Text = "保存失败：" + ex.Message;
+			SeamJudgeStatus.Foreground = Brushes.OrangeRed;
+			AddLog(SeamJudgeStatus.Text);
+		}
+	}
+
 	private void StartupChanged(object s, RoutedEventArgs e)
 	{
 		if (!startupReady)
@@ -1903,11 +2021,12 @@ public partial class MainWindow : Window
 			DiskStatus.Foreground = Brushes.Orange;
 			return;
 		}
-		DiskStatus.Text = "正在检查磁盘…";
+		DiskStatus.Text = "正在检查磁盘（只统计，不删除）…";
 		DiskStatus.Foreground = Brushes.Gold;
 		await Send(new
 		{
-			command = "maintenance"
+			command = "maintenance",
+			dry_run = true
 		});
 	}
 
@@ -1916,10 +2035,25 @@ public partial class MainWindow : Window
 		double free = N(e, "free_gb");
 		double total = N(e, "total_gb");
 		int history = (int)N(e, "history");
+		double need = N(e, "min_free_gb");
+		double shortage = N(e, "shortage_gb");
+		bool dry = e.TryGetProperty("dry_run", out JsonElement dryFlag) && dryFlag.ValueKind == JsonValueKind.True;
 		string message = S(e, "message", "磁盘检查完成");
 		DiskStatus.Text = message + "；历史运行记录 " + history + " 个；磁盘剩余 " + free.ToString("F1") + " / " + total.ToString("F1") + " GB";
-		DiskStatus.Foreground = (free < 5.0) ? Brushes.Orange : Brushes.LightSteelBlue;
-		AddLog("磁盘检查：" + message);
+		// 1.1.54：颜色按配置的 min_free_gb 判，不再硬编码 5 GB；清理后仍有缺口时标红。
+		if (shortage > 0.0)
+		{
+			DiskStatus.Foreground = Brushes.OrangeRed;
+		}
+		else if (need > 0.0 && free < need)
+		{
+			DiskStatus.Foreground = Brushes.Orange;
+		}
+		else
+		{
+			DiskStatus.Foreground = Brushes.LightSteelBlue;
+		}
+		AddLog((dry ? "磁盘预览：" : "磁盘检查：") + message);
 	}
 
 	private async void OpenImage(object s, RoutedEventArgs e)
@@ -2159,6 +2293,13 @@ public partial class MainWindow : Window
 		ExposureDelay.Text = Setting(node, "trigger_exposure_delay_ms");
 		DebugEnabled.IsChecked = config["debug_enabled"]?.GetValue<bool>();
 		DataDir.Text = Setting(config, "data_dir");
+		// 焊缝判据（1.1.47）：刀纹门限属于算法参数，改它不该重连相机。
+		KnurlHc.Text = Setting(config["seam"], "bright_knurl_hc");
+		if (string.IsNullOrWhiteSpace(KnurlHc.Text))
+		{
+			// 与 SeamConfig.bright_knurl_hc 保持一致（1.1.48：3.2 → 2.95）
+			KnurlHc.Text = "2.95";
+		}
 		SyncImageSaving();
 		JsonNode node2 = config["motion"];
 		Omega.Text = Setting(node2, "workpiece_angular_velocity_deg_s");

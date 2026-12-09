@@ -299,7 +299,9 @@ def evidence_board(result, debug):
     board[40:220, lx0:lx1] = cv2.cvtColor(
         cv2.resize(raw, (lx1 - lx0, 180), interpolation=cv2.INTER_AREA), cv2.COLOR_GRAY2BGR)
     cv2.rectangle(board, (lx0, 40), (lx1, 220), BOARD_FRAME, 1)
-    texts.append(('展开条带 左右各 40°', (lx0, 30), (235, 235, 235), 15))
+    texts.append(('展开条带 左右各 40°' + ('（亮带取反显示）'
+                                          if result.get('seam_polarity') == 'bright' else ''),
+                  (lx0, 30), (235, 235, 235), 15))
     ticks = [(.5 + k / (2 * half_deg), f'{(center_deg + k) % 360:.0f}')
              for k in range(-40, 41, 20)]
     _tick_axis(board, lx0, lx1, 225, ticks)
@@ -311,7 +313,18 @@ def evidence_board(result, debug):
         rel = sd.get('relative_margin')
         # 「分数」是边缘锐度，「排序分」才是决定名次的量。两个都写出来，
         # 否则现场看到「分数 0.771 对 0.397」却读到「次优差 0.022」，会以为软件算错。
-        texts += [(f"焊缝 {ch['angle_deg']:.2f}°", (lx0, 296), (0, 235, 90), 17),
+        # 形态与刀纹（1.1.47）单列一行：现场第一眼要能分出这根是白焊缝还是黑焊缝，
+        # Hc_dt 与门限写在一起，判据落在哪儿一目了然。
+        form = result.get('seam_form') or ('白焊缝' if result.get('seam_polarity') == 'bright'
+                                           else '黑焊缝')
+        hc = result.get('seam_knurl_hc')
+        gate = result.get('seam_knurl_gate')
+        # 最终角由刀纹峰给出时，候选表这一列仍是暗带池的排名，两者差几十度（白4：54.39 vs 119.38）。
+        # 不标注现场会认定软件算错，所以第一行直接写「已按刀纹峰定位」。
+        改判 = result.get('seam_angle_source') == 'KNURL_PEAK'
+        角标 = (f"焊缝 {ch['angle_deg']:.2f}°" if not 改判
+                else f"焊缝 {float(result.get('seam_angle_deg') or 0):.2f}°（刀纹峰，候选 {ch['angle_deg']:.2f}°）")
+        texts += [(角标, (lx0, 296), (0, 235, 90), 17),
                   # 排序分的三项写全：现场要能自己复算「为什么它第一」（1.1.40 起
                   # rank = 基^0.75 × 深 × 宽，三项都是帧内归一化后的相对值）。
                   (f"排序分{ch.get('rank_score', 0):.3f}  基{ch['base']:.2f} "
@@ -320,16 +333,19 @@ def evidence_board(result, debug):
                   (f"锐度{ch['score']:.3f} 成对{ch['pair']:.2f} 带宽{ch['width_deg']:.1f}°"
                    f"（门限项，不排名）",
                    (lx0, 344), (186, 188, 192), 13),
+                  (f"形态 {form}   刀纹 Hc_dt " + ('—' if hc is None else f'{float(hc):.2f}')
+                   + ('' if gate is None else f"（门限 {float(gate):.2f}）"),
+                   (lx0, 368), (110, 220, 255), 13),
                   (f"质心摆动 {ch.get('jitter', 0):.2f}°   纹理 {ch.get('tex', 0):.4f}（仅诊断，不参与判决）",
-                   (lx0, 368), (146, 166, 188), 13),
+                   (lx0, 392), (146, 166, 188), 13),
                   (f"次优差 " + ('-' if rel is None else f'{rel:.3f}') + "（按排序分，门限 0.025）",
-                   (lx0, 392), (186, 188, 192), 14)]
-    cv2.line(board, (lx0, 410), (lx1, 410), (66, 66, 70), 1)
+                   (lx0, 416), (186, 188, 192), 14)]
+    cv2.line(board, (lx0, 434), (lx1, 434), (66, 66, 70), 1)
 
     # ---- 左列：前三候选条带 ----
-    texts.append(('前三候选（各自 ±15°）', (lx0, 420), (200, 200, 204), 13))
+    texts.append(('前三候选（各自 ±15°）', (lx0, 446), (200, 200, 204), 13))
     for i, p in enumerate(cands):
-        top = 452 + i * 76
+        top = 478 + i * 76
         idx = round(p['angle_deg'] * cols / 360.0)
         sel = (idx + np.arange(-60, 61)) % cols
         seg = np.clip(strip[:, sel], 0, 255).astype(np.uint8)
@@ -546,11 +562,48 @@ class Engine:
                          run_dir=str(self.run_dir), root=str(target), debug_enabled=debug,
                          save_raw=True, message='存图设置已生效；相机连接和停车输出保持原状态')
 
+    def set_seam_judge(self, knurl_hc):
+        """只热更新刀纹门限，不停止采集、不重连相机、不动停车状态。
+
+        为什么单独一条命令而不走 configure：现场调这个值是在「白焊缝偶尔判错」
+        的时候，频繁断相机会让产线停摆。改的是同一份 config.json 的 seam 节点，
+        下次启动照旧生效。
+        """
+        try:
+            value = float(knurl_hc)
+        except (TypeError, ValueError):
+            raise ValueError('刀纹门限必须是数字') from None
+        if not 1.0 <= value <= 10.0:
+            raise ValueError('刀纹门限应在 1.0~10.0 之间（实测白焊缝 3.03~6.03，黑焊缝候选最高 2.80）')
+        value = round(value, 2)
+        updated = copy.deepcopy(self.config)
+        updated.setdefault('seam', {})['bright_knurl_hc'] = value
+        SeamConfig(**updated['seam'])          # 字段名写错就当场报错，别等下一帧
+        save_config(self.root, updated)
+        self.config = updated
+        self.output.emit('seam_judge_changed', bright_knurl_hc=value,
+                         message=f'刀纹门限已改为 {value:.2f}；下一帧起生效，相机与停车输出保持原状态')
+        return value
+
     def begin_batch(self, operation, count=None):
+        # 1.1.54：跨天必须切目录。run_dir 原本只在启动时定一次，而 DiskGuard 用
+        # 「path == current」把当前目录排除在清理范围外。程序连续运行跨过午夜后，
+        # 之后所有批次仍写进启动那天，那个目录就永远是 current，磁盘写满也不会被清。
+        # 放在 batch_lock 里判断，切完再发事件（事件里要读新的 run_dir）。
+        rolled = None
         with self.batch_lock:
+            today = self.data_root() / time.strftime('%Y%m%d')
+            if today != self.run_dir:
+                today.mkdir(parents=True, exist_ok=True)
+                self.run_dir = today
+                rolled = today
             self.command_seq += 1
             wall_ns = self.archive_wall_origin_ns + time.perf_counter_ns() - self.archive_qpc_origin_ns
             batch = new_batch(self.command_seq, self.run_dir, operation, count, wall_ns)
+        if rolled is not None:
+            self.output.emit('run_dir_rolled', run_dir=str(rolled),
+                             data_dir=self.config['data_dir'],
+                             message='已跨天，数据目录切换到 ' + rolled.name)
         self.output.emit('batch_started', **{k:v for k,v in batch.items() if k!='frame_count'})
         return batch
 
@@ -969,42 +1022,6 @@ class Engine:
                      message=f'Line2故障位={value}；实际电压未测量')
         return result
 
-    def _candidate_crops(self, gray, circle, candidates, folder):
-        """把候选歧义的两个角度各裁一张 1:1 小图，人工一眼就能判是哪条。
-
-        歧义时只给一张原图和一个 5472×3648 的坐标，现场根本找不着；
-        裁剪中心取测量半径 0.86R 上的点，正好是判决用的那一段管壁。
-
-        坐标约定必须跟 detection.seam.angle_from_point 一致：0°=正上方、顺时针增，
-        即 x = cx + r·sinθ、y = cy − r·cosθ。1.1.33 及以前这里误写成 cos/sin，
-        两张候选图整体偏了 1.22R（实测 478 px），裁剪位置和标注角度根本对不上。
-        """
-        if not circle or not candidates:
-            return []
-        cx, cy, r = circle
-        out = []
-        half = 130
-        for i, cand in enumerate(candidates[:2], 1):
-            try:
-                deg = float(cand.get('angle_deg'))
-            except (TypeError, ValueError):
-                continue
-            t = math.radians(deg)
-            x = int(cx + r*0.86*math.sin(t))
-            y = int(cy - r*0.86*math.cos(t))
-            x0, x1 = max(0, x-half), min(gray.shape[1], x+half)
-            y0, y1 = max(0, y-half), min(gray.shape[0], y+half)
-            crop = gray[y0:y1, x0:x1]
-            if crop.size == 0:
-                continue
-            name = f'候选{i}_{deg:07.2f}度.jpg'
-            ok, encoded = cv2.imencode('.jpg', crop, [cv2.IMWRITE_JPEG_QUALITY, 92])
-            if not ok:
-                continue
-            (folder/name).write_bytes(encoded.tobytes())
-            out.append(dict(rank=i, angle_deg=round(deg, 2), score=cand.get('score'), file=name))
-        return out
-
     @staticmethod
     def fault_cause(exc):
         """把异常翻成现场看得懂的一句「原因 + 处置」。
@@ -1162,14 +1179,37 @@ class Engine:
                 f"{'合格' if c.get('accepted') else '排除:' + ','.join(c.get('reasons') or [])}\n")
         return ''.join(lines)
 
+    @staticmethod
+    def _form_line(seam):
+        """说明.txt 里的形态行：白焊缝 / 黑焊缝 + 刀纹读数。
+
+        「白焊缝」不是另一个品种，是焊缝本体在内壁干净时反光成一条亮带；
+        判据与黑焊缝完全一样，只是要在取反后的展开图上找，并且额外要过刀纹门限。
+        """
+        if not seam:
+            return ''
+        form = seam.get('form') or ('白焊缝' if seam.get('polarity') == 'bright' else '黑焊缝')
+        line = f'焊缝形态：{form}'
+        line += ('（焊缝比周围亮，按取反后的展开图定位）\n' if form == '白焊缝'
+                 else '（焊缝比周围暗，常规暗带判据）\n')
+        hc = seam.get('knurl_hc')
+        if hc is not None:
+            gate = seam.get('knurl_gate')
+            line += f'刀纹 Hc_dt：{float(hc):.2f}'
+            if gate is not None:
+                line += f'（门限 {float(gate):.1f}，仅亮带候选有判别力）'
+            line += '\n'
+        return line
+
     def save_fault(self, item, exc, control, kind='locate', block=None, candidates=None, circle=None, seam=None):
-        """把出事的那一根做成一个**自包含目录**，压缩后直接发回即可。
+        """把出事的那一根做成一个**最小自包含目录**：原图 + 说明，压缩后直接发回。
 
         kind='locate'  定位失败：软件不知道焊缝在哪，只能按当前角度急刹。
         kind='blocked' 计划被拒：焊缝测到了，但停车计划没生成，工件没收到刹车命令。
 
-        目录名用时间开头，按名字排序就是出事顺序；内部固定 6 个文件，
-        缺哪一个都能从 说明.txt 里看出是没生成还是没启用。
+        1.1.45 起不再写 overview.jpg / 候选图 / fault.json / events.jsonl / config.json：
+        一天下来几百根，这些派生文件和原图信息重复，既占空间又让人翻不到真正要看的那张。
+        原图 raw.bmp 保留，判据实测值与候选明细都写进 说明.txt，需要复算时用原图回放。
         """
         braked = (control.fault_brake and control.enabled
                   and control.driver_verified and control.stop_value is not None)
@@ -1182,53 +1222,16 @@ class Engine:
                 f'{stamp}_F{frame_num:06d}' + ('_BLOCK' if kind == 'blocked' else ''))
             folder.mkdir(parents=True, exist_ok=True)
             algorithm.write_image(folder/'raw.bmp', gray)
-            # 缩略图只为肉眼快速看一眼；路径含中文，不能用 cv2.imwrite。
-            scale = min(1.0, 1600.0/max(gray.shape))
-            preview = gray if scale >= 1.0 else cv2.resize(
-                gray, None, fx=scale, fy=scale, interpolation=cv2.INTER_AREA)
-            ok, encoded = cv2.imencode('.jpg', preview, [cv2.IMWRITE_JPEG_QUALITY, 88])
-            if ok:
-                (folder/'overview.jpg').write_bytes(encoded.tobytes())
-            crops = self._candidate_crops(gray, circle, candidates, folder)
+            code = (block or {}).get('code') or ''
+            # 配置快照不再单独存盘，把事后复现必需的几项写进说明。
             motion = self.config.get('motion') or {}
             camera = self.config.get('camera') or {}
-            info = dict(
-                frame_num=frame_num,
-                kind=kind,
-                saved_at=time.strftime('%Y-%m-%d %H:%M:%S'),
-                error=dict(type=type(exc).__name__, message=str(exc),
-                           traceback=traceback.format_exc()),
-                dark=exc.stats if isinstance(exc, FrameTooDark) else None,
-                block=block,
-                seam=seam,
-                candidate_crops=crops,
-                fault_mode=control.fault_mode,
-                line1_stop_value=control.stop_value,
-                motion={k: motion.get(k) for k in (
-                    'workpiece_angular_velocity_deg_s', 'target_angle_deg', 'stop_tolerance_deg',
-                    'angle_bias_deg', 'maximum_frame_age_ms')},
-                io_stop={k: getattr(control, k, None) for k in (
-                    'stop_shift_ms', 'max_schedule_late_ms', 'exposure_offset_ms',
-                    'trigger_min_interval_ms', 'enabled', 'fault_output',
-                    'fault_on_blocked', 'fault_value', 'fault_mode')},
-                camera={k: camera.get(k) for k in (
-                    'exposure_us', 'gain', 'frame_rate', 'trigger_source')},
-                timing={k: timing.get(k) for k in (
-                    'source', 'frame_num', 'trigger_ns', 'received_ns', 'image_time_ns',
-                    'exposure_event_host_ns', 'exposure_end_host_ns', 'exposure_us',
-                    'image_time_uncertainty_ms', 'clock_uncertainty_ms',
-                    'frame_age_ms', 'seam_row_ratio', 'timeline_error')},
-            )
-            (folder/'fault.json').write_text(
-                json.dumps(info, ensure_ascii=False, indent=1, default=str), encoding='utf-8')
-            # 当根的全部 IO 事件（从触发到急刹），不必再去翻全局 io_events.jsonl。
-            (folder/'events.jsonl').write_text(
-                ''.join(json.dumps(e, ensure_ascii=False, default=str)+'\n'
-                        for e in self._cycle_events), encoding='utf-8')
-            # 配置快照：自包含的关键，事后改过现场 config 也能复现当时的参数。
-            (folder/'config.json').write_text(
-                json.dumps(self.config, ensure_ascii=False, indent=1, default=str), encoding='utf-8')
-            code = (block or {}).get('code') or ''
+            cond = (f'转速 {motion.get("workpiece_angular_velocity_deg_s")}°/s   '
+                    f'目标 {motion.get("target_angle_deg")}°   '
+                    f'容差 ±{motion.get("stop_tolerance_deg")}°\n'
+                    f'曝光 {timing.get("exposure_us")} us   '
+                    f'时钟误差 {timing.get("clock_uncertainty_ms")} ms   '
+                    f'补偿 stop_shift {control.stop_shift_ms} ms\n')
             cause, advice = block_cause(code) if code else ('定位失败', '看原图')
             if isinstance(exc, FrameTooDark):
                 st = exc.stats
@@ -1252,6 +1255,7 @@ class Engine:
                 head = (f'帧号 {frame_num}，定位失败：{exc}\n'
                         + ('软件当时不知道焊缝在哪，只能用当前角度急刹，所以停点不受控。\n' if braked
                            else '软件不知道焊缝在哪，只报警、不发刹车信号；停车交给PLC超时。\n'))
+            self._write_fault_overlay(folder, gray, circle, seam, block, kind, code, frame_num)
             (folder/'说明.txt').write_text(
                 '这一根发生了什么\n'
                 '----------------\n'
@@ -1261,21 +1265,20 @@ class Engine:
                 f'原因码 {code or "（定位失败，无码）"}：{cause}\n'
                 f'处置建议：{advice}\n'
                 f'本次是否发刹车：{"是（fault_brake=true）" if braked else "否（fault_brake=false，只报警）"}\n\n'
-                '目录里每个文件\n'
+                '当时的条件\n'
+                '----------------\n'
+                + cond + '\n'
+                + self._form_line(seam)
+                + '目录里有三个文件\n'
                 '----------------\n'
                 'raw.bmp      原始灰度图（5472x3648），复跑算法就用它\n'
-                'overview.jpg 缩小版，肉眼快速看一眼\n'
-                'fault.json   类型、原因码、判据实测值、完整栈、时间轴、转速与补偿参数\n'
-                'events.jsonl 当根从 Line0 触发到急刹的全部 IO 事件（含 Line1 读回）\n'
-                'config.json  当时的完整配置快照\n'
+                '结果.jpg     这一帧算法看到的结果：绿线=输出的焊缝，彩线=候选\n'
                 '说明.txt     本文件\n'
-                + (''.join(f'{c["file"]}  候选{c["rank"]}：{c["angle_deg"]}° 分数 {c["score"]}\n'
-                           for c in crops) if crops else '')
                 + (self._seam_table_text(seam) if seam else '')
                 + '\n'
                 '怎么发回\n'
                 '----------------\n'
-                '把整个文件夹压缩成一个 zip 发回即可，不需要另外附其他文件。\n',
+                '把 raw.bmp 和 结果.jpg 发回即可。\n',
                 encoding='utf-8')
             self.output.emit('fault_saved', frame_num=frame_num, folder=str(folder),
                              message=f'异常案例已存：{folder.name}')
@@ -1284,6 +1287,72 @@ class Engine:
         except Exception as save_exc:
             self.output.emit('warning', message='异常案例存证失败：'+str(save_exc))
             return None
+
+    def _write_fault_overlay(self, folder, gray, circle, seam, block, kind, code, frame_num):
+        """异常案例的结果图：在原图上用箭头指出算法认定的焊缝。
+
+        没有它，现场只拿到一张 5472×3648 的原图，根本对不上「哪一根判错了」。
+        绿箭头＝算法输出；未定位时用橙箭头画出候选首选，并标明「候选」。
+        """
+        from presentation.image_text import draw_text
+
+        缩 = min(1.0, 1400.0/max(gray.shape))
+        small = gray if 缩 >= 1.0 else cv2.resize(
+            gray, None, fx=缩, fy=缩, interpolation=cv2.INTER_AREA)
+        # 原样转彩色，不做任何提亮/拉伸：加过一层会让人以为图本身就这样。
+        画 = cv2.cvtColor(small, cv2.COLOR_GRAY2BGR)
+        高, 宽 = 画.shape[:2]
+
+        cands = [c for c in ((seam or {}).get('candidates') or [])
+                 if c.get('angle_deg') is not None]
+        输出 = (block or {}).get('seam_angle_deg')
+        候选 = None
+        if 输出 is None:
+            候选 = next((c['angle_deg'] for c in cands if c.get('accepted')),
+                        cands[0]['angle_deg'] if cands else None)
+
+        if circle:
+            cx, cy, r = [float(v)*缩 for v in circle]
+            cv2.circle(画, (int(cx), int(cy)), int(r), (95, 95, 95), 2, cv2.LINE_AA)
+            cv2.circle(画, (int(cx), int(cy)), max(3, int(r*0.025)), (0, 190, 255), -1, cv2.LINE_AA)
+
+            def 指出(deg, col, thick, 名):
+                a = math.radians(float(deg))
+                p = (int(cx + r*0.99*math.sin(a)), int(cy - r*0.99*math.cos(a)))
+                cv2.arrowedLine(画, (int(cx), int(cy)), p, col, thick, cv2.LINE_AA,
+                                tipLength=0.09)
+                # 标签放到箭头延长线的外侧，按方向对齐，避免压住箭头本身
+                文本 = f'{名}{float(deg):.1f}°'
+                宽文 = 22 + 15*len(文本)
+                qx = cx + r*1.34*math.sin(a)
+                qy = cy - r*1.34*math.cos(a) + 9
+                if math.sin(a) < -0.25:
+                    qx -= 宽文
+                elif abs(math.sin(a)) <= 0.25:
+                    qx -= 宽文/2
+                qx = min(max(qx, 8), 宽 - 宽文 - 8)
+                qy = min(max(qy, 82), 高 - 10)
+                draw_text(画, 文本, (int(qx), int(qy)), col, 25)
+
+            if 输出 is not None:
+                指出(输出, (70, 225, 70), 5, '')
+            elif 候选 is not None:
+                指出(候选, (40, 160, 255), 4, '候选 ')
+
+        亮带 = (seam or {}).get('polarity') == 'bright'
+        头 = f'帧 {frame_num}　{kind}'
+        if code:
+            头 += f'　{code}'
+        if 输出 is None:
+            头 += '　未定位'
+        else:
+            头 += f'　{float(输出):.2f}°' + ('（亮带）' if 亮带 else '')
+        cv2.rectangle(画, (0, 0), (宽, 46), (25, 25, 25), -1)
+        draw_text(画, 头, (14, 34), (0, 235, 255), 23)
+
+        ok, enc = cv2.imencode('.jpg', 画, [cv2.IMWRITE_JPEG_QUALITY, 88])
+        if ok:
+            (folder/'结果.jpg').write_bytes(enc.tobytes())
 
     def fault_stop(self, frame_num=None, reason='', label='定位失败', action='detect_failed_stop', extra=None):
         """故障的统一出口：**只报警、不写 Line1**（`io_stop.fault_brake=false`）。
@@ -1379,6 +1448,10 @@ class Engine:
         seam_info = dict(
             status=row.get('seam_status'), error=row.get('seam_error') or '',
             gate=(row.get('seam_error') or '').split('：')[0],
+            polarity=row.get('seam_polarity') or 'dark',
+            form=row.get('seam_form') or '黑焊缝',
+            knurl_hc=row.get('seam_knurl_hc'),
+            knurl_gate=row.get('seam_knurl_gate'),
             match_score=row.get('seam_match_score'),
             relative_margin=row.get('seam_relative_margin'),
             edge_pair=row.get('seam_edge_pair'),
@@ -1585,6 +1658,17 @@ class Engine:
                       seam_relative_margin=row.get('seam_relative_margin'),
                       seam_low_margin=bool(row.get('seam_low_margin')),
                       seam_note=row.get('seam_note',''),
+                      # 焊缝形态（1.1.47）：现场口语的「白焊缝 / 黑焊缝」就是
+                      # 焊缝在图像上比周围亮还是暗。界面直接显示，不用再靠角度猜。
+                      seam_polarity=row.get('seam_polarity') or 'dark',
+                      seam_form=row.get('seam_form') or '黑焊缝',
+                      # 刀纹读数：每帧都有值（按最终角度算），门限随配置下发，
+                      # 现场改一次就能看到判据落在哪儿。
+                      seam_knurl_hc=row.get('seam_knurl_hc'),
+                      seam_knurl_gate=row.get('seam_knurl_gate'),
+                      # 这一帧的角度是不是靠刀纹定的（白焊缝）/ 靠几何定的（常规）
+                      seam_knurl_used=bool(row.get('seam_knurl_used')),
+                      seam_angle_source=row.get('seam_angle_source'),
                       # 复核支路（1.1.34）：必须把「这是低置信角度」和投票结果一起发到界面，
                       # 否则现场分不清正常判决和靠扰动投票捞回来的。
                       seam_low_confidence=bool(row.get('seam_low_confidence')),
@@ -1979,6 +2063,8 @@ class Engine:
             self.set_image_saving(cmd.get('enabled'))
         elif op == 'set_archive_settings':
             self.set_archive_settings(cmd.get('data_dir'), cmd.get('debug_enabled'))
+        elif op == 'set_seam_judge':
+            self.set_seam_judge(cmd.get('bright_knurl_hc'))
         elif op == 'enum_cameras':
             self.enum_cameras()
         elif op == 'maintenance':

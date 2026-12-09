@@ -455,9 +455,16 @@ def main() -> int:
                        "seam_dark_depth", "seam_depth_factor", "seam_lift_factor",
                        "seam_rim_ratio", "seam_rim_factor", "seam_band_fwhm_deg",
                        "seam_radial_mono", "seam_geom_cv",
+                       "seam_mode", "seam_polarity",
+                       "seam_angle_source", "seam_form", "seam_form_contrast",
+                       "seam_knurl_used", "seam_knurl_gate", "seam_knurl_hc",
+                       "seam_knurl_lines", "seam_knurl_cv", "seam_knurl_strong",
+                       "seam_knurl_wide", "seam_knurl_peak_deg",
+                       "seam_dark_width_deg", "seam_band_texture", "seam_centroid_jitter",
                        "image_inner_p95", "image_saturation_pct",
                        "seam_low_margin", "seam_note",
                        "seam_recheck", "seam_recheck_gate", "seam_recheck_votes",
+                       "seam_recheck_spread_deg",
                        "seam_low_confidence",
                        "seam_error", "error"]
         with (output_dir / "seam_results.csv").open("w", newline="", encoding="utf-8-sig") as handle:

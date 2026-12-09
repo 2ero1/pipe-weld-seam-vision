@@ -12,7 +12,8 @@
 *.zip
 *.msi
 *.7z
-**/安装器/
+# 安装器工程要入库，但内嵌的 payload（220MB+）不入库，用源码重新构建
+**/安装器/payload*.zip
 
 # 相机厂商 SDK（按 MVS 许可证不随本仓库分发，使用前自行安装）
 **/acquisition/vendor/

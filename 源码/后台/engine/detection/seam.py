@@ -186,9 +186,12 @@ def _gate_failure(chosen, out, config, min_score=None):
     rel = out['relative_margin']
     if rel is not None and rel < config.min_relative_margin:
         second = out['distinct'][1]
-        return 'ambiguous', (f"焊缝候选存在歧义：{chosen['angle_deg']:.2f}° 分数 "
-                             f"{chosen['score']:.3f}，{second['angle_deg']:.2f}° 分数 "
-                             f"{second['score']:.3f}，相对差 {rel:.3f} < "
+        # 这里必须写 rank_score（排序分），不能写 score（锐度）：
+        # 判定用的是排序分的相对差，锐度只做门限。写错会让现场看到
+        # 「锐度差 55% 却判歧义」这种自相矛盾的读数。
+        return 'ambiguous', (f"焊缝候选存在歧义：{chosen['angle_deg']:.2f}° 排序分 "
+                             f"{chosen['rank_score']:.3f}，{second['angle_deg']:.2f}° 排序分 "
+                             f"{second['rank_score']:.3f}，相对差 {rel:.3f} < "
                              f"{config.min_relative_margin:.3f}")
     return None, None
 

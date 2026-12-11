@@ -10,6 +10,7 @@ import math
 import os
 from pathlib import Path
 import queue
+import shutil
 import socket
 import sys
 import threading
@@ -2036,6 +2037,23 @@ class Engine:
                 t['debug_save_ms']=(time.perf_counter_ns()-tick)/1e6
                 t['archive_ms']=(time.perf_counter_ns()-started)/1e6
                 self.archive_store.record(result, 'SAVED' if result['image_saving_enabled'] else 'RECORD_ONLY')
+                # 异常帧额外在 <数据目录>/异常存图/<日期>/ 下建硬链接。
+                # 运维要按目录集中看问题帧；但再复制一份 raw 每天多占几个 GB，
+                # 硬链接同卷上不占空间，删链接也不影响原归档。
+                # 该目录名不匹配 RUN_DIR（8 位日期），磁盘清理不会碰它。
+                if result.get('board_saved'):
+                    bad = self.data_root()/'异常存图'/folder.parent.name
+                    bad.mkdir(parents=True, exist_ok=True)
+                    for suf in ('_raw.bmp', '_result.jpg', '_candidates.jpg', '_result.json'):
+                        src = folder/(prefix+suf)
+                        if not src.exists():
+                            continue
+                        dst = bad/(prefix+suf)
+                        dst.unlink(missing_ok=True)
+                        try:
+                            os.link(src, dst)
+                        except OSError:
+                            shutil.copy2(src, dst)   # 硬链接不可用（exFAT/网络盘）时退化为复制
                 self.output.emit('archived', id=result['id'], folder=str(folder), timing=t,
                                  image_saving_enabled=result['image_saving_enabled'])
             except Exception as exc:
